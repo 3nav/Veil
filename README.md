@@ -1,3 +1,6 @@
+> [!WARNING]
+> This script is still in-development, you might see unfinished scripts or something.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/veil_dark.png">
@@ -11,9 +14,7 @@
 
 # Veil
 Veil currently supports:
-- Prison Life
-- Throw Food for Animals
-- Arsenal
+- Prison Life (still in development!)
 
 ## Quick Info
 This includes the UI library (inspired by Vape V4), and scripts for games.\
