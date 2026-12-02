@@ -1,4 +1,5 @@
 -- yes i told claude to make this
+-- my ram usage is 100 but idc
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -1080,10 +1081,50 @@ function Window:SetScale(s)
 end
 
 function Window:PanelMaxHeight()
-	local a = Library.AutoScale
-	local limit = (self.Config.PanelMaxItems or 8) * 40 + 6
-	local screen = self.Gui.AbsoluteSize.Y / math.max(self.Scale, 0.01)
-	return math.max(120, math.min(limit, screen - 42 - (a.Margin or 24) * 2))
+    local a = Library.AutoScale
+    local limit = (self.Config.PanelMaxItems or 8) * 40 + 6
+    local screen = self.Gui.AbsoluteSize.Y / math.max(self.Scale, 0.01)
+
+    return math.max(
+        120,
+        math.min(limit, screen - 42 - (a.Margin or 24) * 2)
+    )
+end
+
+function Window:_UpdateScale()
+    local s = self.BaseScale or 1
+    local a = Library.AutoScale
+    local h = self.Gui.AbsoluteSize.Y
+
+    if h < 2 then
+        local cam = workspace.CurrentCamera
+        h = cam and cam.ViewportSize.Y or a.Reference
+    end
+
+    if self.Config.AutoScale ~= false and a.Enabled then
+        s *= math.clamp(
+            (h / a.Reference) ^ a.Strength,
+            a.Min,
+            a.Max
+        )
+
+        local fit = (h - (a.Margin or 24) * 2)
+            / math.max(self._sidebarHeight or 400, 1)
+
+        s = math.min(s, math.max(fit, 0.35))
+    end
+
+    self.Scale = s
+    self.RootScale.Scale = s
+    self.Root.Size = UDim2.fromScale(1 / s, 1 / s)
+
+    if self.ArrayScale then
+        self.ArrayScale.Scale = s
+    end
+
+    for _, p in ipairs(self.Panels) do
+        p:Resize()
+    end
 end
 
 function Window:_UpdateScale()
@@ -1173,8 +1214,13 @@ function Window:_AddSidebarRow(cfg)
 	local T = Library.Theme
 	local row = {}
 	self._sidebarHeight += 40
-	self:_UpdateScale()
-	local btn = Button({ Parent = self.SidebarList, LayoutOrder = self:_NextOrder(), Size = UDim2.new(1, 0, 0, 40) })
+    self:_UpdateScale()
+
+    local btn = Button({
+        Parent = self.SidebarList,
+        LayoutOrder = self:_NextOrder(),
+        Size = UDim2.new(1, 0, 0, 40),
+    })
 	local x = 16
 	local icon
 	if cfg.Icon then
@@ -1421,6 +1467,8 @@ function Library:_NotifyHolder()
 	if self._notifyHolder and self._notifyHolder.Parent then return self._notifyHolder end
 	local gui = Create("ScreenGui", { Name = "VapeLibNotifications", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 1000 })
 	if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
+    gui.OnTopOfCoreBlur = true
+	gui.DisplayOrder = 999999999
 	gui.Parent = GetGuiParent()
 	local holder = Frame({ Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16), Size = UDim2.new(0, 260, 1, -32), BackgroundTransparency = 1 })
 	Create("UIListLayout", { Parent = holder, SortOrder = BY_ORDER, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom })
@@ -1469,201 +1517,607 @@ function Window:Destroy()
 end
 
 local function CreateArrayList(win, userCfg)
-	local u = type(userCfg) == "table" and userCfg or {}
-	local cfg = Merge({
-		Enabled = true, Position = "TopLeft", Offset = Vector2.new(14, 14), TextSize = 16, Transparency = 0.45,
-		Logo = true, ShowLogo = true, BarWidth = 3, Bar = true, Sort = "Length", ColorMode = "Accent",
-		Color = Library.Theme.Accent, Color2 = rgb(70, 130, 255), Speed = 0.4, Saturation = 0.75,
-	}, u)
-	if userCfg == false then cfg.Enabled = false end
-	if u.Rainbow then cfg.ColorMode = "Rainbow" elseif u.Color and not u.ColorMode then cfg.ColorMode = "Custom" end
-	if cfg.Logo == false then cfg.ShowLogo = false end
+    local u = type(userCfg) == "table" and userCfg or {}
 
-	local list = { Config = cfg, Entries = {}, Order = {}, _dirty = true }
+    local cfg = Merge({
+        Enabled = true,
+        Position = "TopLeft",
+        Offset = Vector2.new(14, 14),
+        TextSize = 16,
+        Transparency = 0.45,
+        Logo = true,
+        ShowLogo = true,
+        BarWidth = 3,
+        Bar = true,
+        Sort = "Length",
+        ColorMode = "Accent",
+        Color = Library.Theme.Accent,
+        Color2 = rgb(70, 130, 255),
+        Speed = 0.4,
+        Saturation = 0.75,
+    }, u)
 
-	local root = Frame({
-		Parent = win.Gui, ZIndex = 2, BackgroundTransparency = 1,
-		Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY,
-	})
-	win.ArrayScale = Create("UIScale", { Parent = root })
-	local layout = Create("UIListLayout", { Parent = root, SortOrder = BY_ORDER })
-	list.Root = root
+    if userCfg == false then
+        cfg.Enabled = false
+    end
 
-	local logoHolder = Frame({ Parent = root, LayoutOrder = -100000000, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, BackgroundTransparency = 1 })
-	Create("UIListLayout", { Parent = logoHolder, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = BY_ORDER, Padding = UDim.new(0, 6) })
-	Pad(logoHolder, 0, 0, 0, 4)
-	list.LogoHolder = logoHolder
+    if u.Rainbow then
+        cfg.ColorMode = "Rainbow"
+    elseif u.Color and not u.ColorMode then
+        cfg.ColorMode = "Custom"
+    end
 
-	local function isRight() return cfg.Position == "TopRight" or cfg.Position == "BottomRight" end
+    if cfg.Logo == false then
+        cfg.ShowLogo = false
+    end
 
-	local function orderOf(entry)
-		local name = entry.Label.Text
-		if cfg.Sort == "Alphabetical" then
-			local l = string.lower(name)
-			return (string.byte(l, 1) or 0) * 65536 + (string.byte(l, 2) or 0) * 256 + (string.byte(l, 3) or 0)
-		elseif cfg.Sort == "Reverse" then
-			return math.floor(entry.Label.TextBounds.X)
-		end
-		return -math.floor(entry.Label.TextBounds.X)
-	end
+    local list = {
+        Config = cfg,
+        Entries = {},
+        Order = {},
+        _dirty = true,
+    }
 
-	local function style(entry, keepFade)
-		local right = isRight()
-		local bw = cfg.Bar and cfg.BarWidth or 0
-		entry.Row.Size = UDim2.new(0, 0, 0, cfg.TextSize + 8)
-		if not keepFade then entry.Row.BackgroundTransparency = cfg.Transparency end
-		entry.Label.TextSize = cfg.TextSize
-		entry.Pad.PaddingLeft = UDim.new(0, right and 6 or (bw + 6))
-		entry.Pad.PaddingRight = UDim.new(0, right and (bw + 6) or 6)
-		entry.Bar.Visible = cfg.Bar
-		entry.Bar.Size = UDim2.new(0, cfg.BarWidth, 1, 0)
-		entry.Bar.Position = right and UDim2.new(1, -cfg.BarWidth, 0, 0) or UDim2.new(0, 0, 0, 0)
-		entry.Row.LayoutOrder = orderOf(entry)
-	end
+    local root = Frame({
+        Parent = win.Gui,
+        ZIndex = 2,
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, 0, 0, 0),
+        AutomaticSize = AXY,
+    })
 
-	local function recolor()
-		if list._dirty then
-			table.clear(list.Order)
-			for _, e in pairs(list.Entries) do table.insert(list.Order, e) end
-			table.sort(list.Order, function(a, b) return a.Row.LayoutOrder < b.Row.LayoutOrder end)
-			list._dirty = false
-		end
-		local mode, t = cfg.ColorMode, os.clock()
-		for i, e in ipairs(list.Order) do
-			local c
-			if mode == "Rainbow" then
-				c = Color3.fromHSV((t * cfg.Speed + i * 0.045) % 1, cfg.Saturation, 1)
-			elseif mode == "Gradient" then
-				c = cfg.Color:Lerp(cfg.Color2, (math.sin(t * cfg.Speed * 3 - i * 0.45) + 1) / 2)
-			elseif mode == "Custom" then
-				c = cfg.Color
-			else
-				c = Library.Theme.Accent
-			end
-			e.Label.TextColor3 = c
-			e.Bar.BackgroundColor3 = c
-		end
-	end
+    win.ArrayScale = Create("UIScale", {
+        Parent = root,
+    })
 
-	function list:Apply()
-		local right = isRight()
-		local bottom = cfg.Position == "BottomLeft" or cfg.Position == "BottomRight"
-		local ox, oy = cfg.Offset.X, cfg.Offset.Y
-		root.Visible = cfg.Enabled
-		root.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
-		root.Position = UDim2.new(right and 1 or 0, right and -ox or ox, bottom and 1 or 0, bottom and -oy or oy)
-		layout.HorizontalAlignment = right and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
-		logoHolder.Visible = cfg.ShowLogo
-		for _, e in pairs(self.Entries) do style(e) end
-		self._dirty = true
-		recolor()
-	end
+    local layout = Create("UIListLayout", {
+        Parent = root,
+        SortOrder = BY_ORDER,
+    })
 
-	function list:Set(key, value)
-		if key == "OffsetX" then cfg.Offset = Vector2.new(value, cfg.Offset.Y)
-		elseif key == "OffsetY" then cfg.Offset = Vector2.new(cfg.Offset.X, value)
-		elseif key == "Opacity" then cfg.Transparency = 1 - value / 100
-		else cfg[key] = value end
-		self:Apply()
-	end
-	function list:SetVisible(v) self:Set("Enabled", v) end
+    list.Root = root
 
-	function list:Update(module)
-		local entry = self.Entries[module]
-		if module.Enabled and not module.ArrayHidden then
-			if entry then return end
-			local row = Frame({
-				Parent = root, Size = UDim2.new(0, 0, 0, cfg.TextSize + 8), AutomaticSize = AX,
-				BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 1,
-			})
-			local label = Label({
-				Parent = row, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = AX, Text = module.ArrayName or module.Name,
-				TextSize = cfg.TextSize, TextTransparency = 1, TextStrokeColor3 = rgb(0, 0, 0), TextStrokeTransparency = 0.8,
-			})
-			local pad = Pad(label, 6, 0, 6, 0)
-			local bar = Frame({ Parent = row })
-			local e = { Row = row, Label = label, Pad = pad, Bar = bar }
-			label:GetPropertyChangedSignal("TextBounds"):Connect(function()
-				row.LayoutOrder = orderOf(e)
-				list._dirty = true
-			end)
-			self.Entries[module] = e
-			style(e, true)
-			self._dirty = true
-			recolor()
-			Tween(row, { BackgroundTransparency = cfg.Transparency }, 0.2)
-			Tween(label, { TextTransparency = 0 }, 0.2)
-		elseif entry then
-			entry.Row:Destroy()
-			self.Entries[module] = nil
-			self._dirty = true
-		end
-	end
+    local logoHolder = Frame({
+        Parent = root,
+        LayoutOrder = -100000000,
+        Size = UDim2.new(0, 0, 0, 0),
+        AutomaticSize = AXY,
+        BackgroundTransparency = 1,
+    })
 
-	win:Bind(function() recolor() end) -- theme changes
-	win:_Connect(RunService.Heartbeat, function()
-		if root.Visible and (cfg.ColorMode == "Rainbow" or cfg.ColorMode == "Gradient") then recolor() end
-	end)
+    Create("UIListLayout", {
+        Parent = logoHolder,
+        FillDirection = Enum.FillDirection.Horizontal,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        SortOrder = BY_ORDER,
+        Padding = UDim.new(0, 6),
+    })
 
-	list:Apply()
-	return list
+    Pad(logoHolder, 0, 0, 0, 4)
+
+    list.LogoHolder = logoHolder
+
+    local function isRight()
+        return cfg.Position == "TopRight" or cfg.Position == "BottomRight"
+    end
+
+    local function orderOf(entry)
+        local name = entry.Label.Text
+
+        if cfg.Sort == "Alphabetical" then
+            local l = string.lower(name)
+
+            return (string.byte(l, 1) or 0) * 65536
+                + (string.byte(l, 2) or 0) * 256
+                + (string.byte(l, 3) or 0)
+
+        elseif cfg.Sort == "Reverse" then
+            return math.floor(entry.Label.TextBounds.X)
+        end
+
+        return -math.floor(entry.Label.TextBounds.X)
+    end
+
+    local function style(entry, keepFade)
+        local right = isRight()
+        local bw = cfg.Bar and cfg.BarWidth or 0
+
+        entry.Row.Size = UDim2.new(0, 0, 0, cfg.TextSize + 8)
+
+        if not keepFade then
+            entry.Row.BackgroundTransparency = cfg.Transparency
+        end
+
+        entry.Label.TextSize = cfg.TextSize
+
+        entry.Pad.PaddingLeft = UDim.new(0, right and 6 or (bw + 6))
+        entry.Pad.PaddingRight = UDim.new(0, right and (bw + 6) or 6)
+
+        entry.Bar.Visible = cfg.Bar
+        entry.Bar.Size = UDim2.new(0, cfg.BarWidth, 1, 0)
+
+        entry.Bar.Position = right
+            and UDim2.new(1, -cfg.BarWidth, 0, 0)
+            or UDim2.new(0, 0, 0, 0)
+
+        entry.Row.LayoutOrder = orderOf(entry)
+    end
+
+    local function recolor()
+        if list._dirty then
+            table.clear(list.Order)
+
+            for _, e in pairs(list.Entries) do
+                table.insert(list.Order, e)
+            end
+
+            table.sort(list.Order, function(a, b)
+                return a.Row.LayoutOrder < b.Row.LayoutOrder
+            end)
+
+            list._dirty = false
+        end
+
+        local mode, t = cfg.ColorMode, os.clock()
+
+        for i, e in ipairs(list.Order) do
+            local c
+
+            if mode == "Rainbow" then
+                c = Color3.fromHSV(
+                    (t * cfg.Speed + i * 0.045) % 1,
+                    cfg.Saturation,
+                    1
+                )
+
+            elseif mode == "Gradient" then
+                c = cfg.Color:Lerp(
+                    cfg.Color2,
+                    (math.sin(t * cfg.Speed * 3 - i * 0.45) + 1) / 2
+                )
+
+            elseif mode == "Custom" then
+                c = cfg.Color
+
+            else
+                c = Library.Theme.Accent
+            end
+
+            e.Label.TextColor3 = c
+            e.Bar.BackgroundColor3 = c
+        end
+    end
+
+    function list:Apply()
+        local right = isRight()
+        local bottom = cfg.Position == "BottomLeft" or cfg.Position == "BottomRight"
+
+        local ox, oy = cfg.Offset.X, cfg.Offset.Y
+
+        root.Visible = cfg.Enabled
+
+        root.AnchorPoint = Vector2.new(
+            right and 1 or 0,
+            bottom and 1 or 0
+        )
+
+        root.Position = UDim2.new(
+            right and 1 or 0,
+            right and -ox or ox,
+            bottom and 1 or 0,
+            bottom and -oy or oy
+        )
+
+        layout.HorizontalAlignment = right
+            and Enum.HorizontalAlignment.Right
+            or Enum.HorizontalAlignment.Left
+
+        logoHolder.Visible = cfg.ShowLogo
+
+        for _, e in pairs(self.Entries) do
+            style(e)
+        end
+
+        self._dirty = true
+        recolor()
+    end
+
+    function list:Set(key, value)
+        if key == "OffsetX" then
+            cfg.Offset = Vector2.new(value, cfg.Offset.Y)
+
+        elseif key == "OffsetY" then
+            cfg.Offset = Vector2.new(cfg.Offset.X, value)
+
+        elseif key == "Opacity" then
+            cfg.Transparency = 1 - value / 100
+
+        else
+            cfg[key] = value
+        end
+
+        self:Apply()
+    end
+
+    function list:SetVisible(v)
+        self:Set("Enabled", v)
+    end
+
+    function list:Update(module)
+        local entry = self.Entries[module]
+
+        if module.Enabled and not module.ArrayHidden then
+            if entry then
+                return
+            end
+
+            local row = Frame({
+                Parent = root,
+                Size = UDim2.new(0, 0, 0, cfg.TextSize + 8),
+                AutomaticSize = AX,
+                BackgroundColor3 = rgb(0, 0, 0),
+                BackgroundTransparency = 1,
+            })
+
+            local label = Label({
+                Parent = row,
+                Size = UDim2.new(0, 0, 1, 0),
+                AutomaticSize = AX,
+                Text = module.ArrayName or module.Name,
+                TextSize = cfg.TextSize,
+                TextTransparency = 1,
+                TextStrokeColor3 = rgb(0, 0, 0),
+                TextStrokeTransparency = 0.8,
+            })
+
+            local pad = Pad(label, 6, 0, 6, 0)
+            local bar = Frame({ Parent = row })
+
+            local e = {
+                Row = row,
+                Label = label,
+                Pad = pad,
+                Bar = bar,
+            }
+
+            label:GetPropertyChangedSignal("TextBounds"):Connect(function()
+                row.LayoutOrder = orderOf(e)
+                list._dirty = true
+            end)
+
+            self.Entries[module] = e
+
+            style(e, true)
+
+            self._dirty = true
+            recolor()
+
+            Tween(row, {
+                BackgroundTransparency = cfg.Transparency,
+            }, 0.2)
+
+            Tween(label, {
+                TextTransparency = 0,
+            }, 0.2)
+
+        elseif entry then
+            entry.Row:Destroy()
+            self.Entries[module] = nil
+            self._dirty = true
+        end
+    end
+
+    win:Bind(function()
+        recolor()
+    end) -- theme changes
+
+    win:_Connect(RunService.Heartbeat, function()
+        if root.Visible and (cfg.ColorMode == "Rainbow" or cfg.ColorMode == "Gradient") then
+            recolor()
+        end
+    end)
+
+    list:Apply()
+
+    return list
 end
 
 function Window:CreateSettings(cfg)
-	cfg = cfg or {}
-	local al = self.ArrayList
-	local ac = al.Config
-	local name = cfg.Name or "Settings"
+    cfg = cfg or {}
 
-	local panel = Panel.new(self, { Name = name, Icon = ResolveIcon(cfg.Icon), Width = cfg.Width })
-	table.insert(self.Panels, panel)
-	local content = Frame({ Parent = panel.Body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = AY })
-	self:Themed(content, "BackgroundColor3", "Elevated")
-	Create("UIListLayout", { Parent = content, SortOrder = BY_ORDER })
-	Pad(content, 0, 2, 0, 4)
+    local al = self.ArrayList
+    local ac = al.Config
+    local name = cfg.Name or "Settings"
 
-	local row = self:_AddSidebarRow({
-		Name = name, Icon = ResolveIcon(cfg.Icon),
-		OnClick = function() self:SetPanelOpen(panel, not panel.Open) end,
-	})
-	panel.OnToggle = function(open) row.SetActive(open) end
+    local panel = Panel.new(self, {
+        Name = name,
+        Icon = ResolveIcon(cfg.Icon),
+        Width = cfg.Width,
+    })
 
-	local ui = setmetatable({ _ctx = { Window = self }, _content = content, _order = 0 }, Container)
+    table.insert(self.Panels, panel)
 
-	local colorA, colorB, speed, sat
-	local function updateVis(mode)
-		if colorA then colorA:SetVisible(mode == "Custom" or mode == "Gradient") end
-		if colorB then colorB:SetVisible(mode == "Gradient") end
-		if speed then speed:SetVisible(mode == "Rainbow" or mode == "Gradient") end
-		if sat then sat:SetVisible(mode == "Rainbow") end
-	end
+    local content = Frame({
+        Parent = panel.Body,
+        LayoutOrder = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = AY,
+    })
 
-	ui:CreateDivider({ Name = "Arraylist" })
-	ui:CreateToggle({ Name = "Enabled", Flag = "ArrayList.Enabled", Default = ac.Enabled, Callback = function(v) al:Set("Enabled", v) end })
-	ui:CreateToggle({ Name = "Show logo", Flag = "ArrayList.Logo", Default = ac.ShowLogo, Callback = function(v) al:Set("ShowLogo", v) end })
-	ui:CreateToggle({ Name = "Side bar", Flag = "ArrayList.Bar", Default = ac.Bar, Callback = function(v) al:Set("Bar", v) end })
-	ui:CreateDropdown({ Name = "Position", Flag = "ArrayList.Position", Options = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, Default = ac.Position, Callback = function(v) al:Set("Position", v) end })
-	ui:CreateDropdown({ Name = "Sort", Flag = "ArrayList.Sort", Options = { "Length", "Reverse", "Alphabetical" }, Default = ac.Sort, Callback = function(v) al:Set("Sort", v) end })
-	ui:CreateSlider({ Name = "Offset X", Flag = "ArrayList.OffsetX", Min = 0, Max = 600, Default = ac.Offset.X, Callback = function(v) al:Set("OffsetX", v) end })
-	ui:CreateSlider({ Name = "Offset Y", Flag = "ArrayList.OffsetY", Min = 0, Max = 600, Default = ac.Offset.Y, Callback = function(v) al:Set("OffsetY", v) end })
-	ui:CreateSlider({ Name = "Text size", Flag = "ArrayList.TextSize", Min = 10, Max = 28, Default = ac.TextSize, Callback = function(v) al:Set("TextSize", v) end })
-	ui:CreateSlider({ Name = "Background", Flag = "ArrayList.Background", Min = 0, Max = 100, Default = math.floor((1 - ac.Transparency) * 100 + 0.5), Suffix = "%", Callback = function(v) al:Set("Opacity", v) end })
-	ui:CreateDropdown({
-		Name = "Color mode", Flag = "ArrayList.ColorMode", Options = { "Accent", "Rainbow", "Gradient", "Custom" }, Default = ac.ColorMode,
-		Callback = function(v) al:Set("ColorMode", v); updateVis(v) end,
-	})
-	colorA = ui:CreateColorPicker({ Name = "Color", Flag = "ArrayList.Color", Default = ac.Color, Callback = function(c) al:Set("Color", c) end })
-	colorB = ui:CreateColorPicker({ Name = "Color 2", Flag = "ArrayList.Color2", Default = ac.Color2, Callback = function(c) al:Set("Color2", c) end })
-	speed = ui:CreateSlider({ Name = "Speed", Flag = "ArrayList.Speed", Min = 0.1, Max = 2, Default = ac.Speed, Decimals = 1, Callback = function(v) al:Set("Speed", v) end })
-	sat = ui:CreateSlider({ Name = "Saturation", Flag = "ArrayList.Saturation", Min = 20, Max = 100, Default = math.floor(ac.Saturation * 100 + 0.5), Suffix = "%", Callback = function(v) al:Set("Saturation", v / 100) end })
-	updateVis(ac.ColorMode)
+    self:Themed(content, "BackgroundColor3", "Elevated")
 
-	ui:CreateDivider({ Name = "Interface" })
-	ui:CreateToggle({ Name = "Auto scale", Flag = "UI.AutoScale", Default = self.Config.AutoScale ~= false, Callback = function(v) self.Config.AutoScale = v; self:_UpdateScale() end })
-	ui:CreateSlider({ Name = "UI scale", Flag = "UI.Scale", Min = 0.5, Max = 1.5, Step = 0.05, Decimals = 2, Default = self.BaseScale or 1, Callback = function(v) self:SetScale(v) end })
-	ui:CreateToggle({ Name = "Blur", Flag = "UI.Blur", Default = self.Blur.Enabled, Callback = function(v) self.Blur.Enabled = v; self:UpdateBlur() end })
+    Create("UIListLayout", {
+        Parent = content,
+        SortOrder = BY_ORDER,
+    })
 
-	return { Panel = panel, Container = ui, ArrayList = al }
+    Pad(content, 0, 2, 0, 4)
+
+    local row = self:_AddSidebarRow({
+        Name = name,
+        Icon = ResolveIcon(cfg.Icon),
+
+        OnClick = function()
+            self:SetPanelOpen(panel, not panel.Open)
+        end,
+    })
+
+    panel.OnToggle = function(open)
+        row.SetActive(open)
+    end
+
+    local ui = setmetatable({
+        _ctx = {
+            Window = self,
+        },
+        _content = content,
+        _order = 0,
+    }, Container)
+
+    local colorA, colorB, speed, sat
+
+    local function updateVis(mode)
+        if colorA then
+            colorA:SetVisible(mode == "Custom" or mode == "Gradient")
+        end
+
+        if colorB then
+            colorB:SetVisible(mode == "Gradient")
+        end
+
+        if speed then
+            speed:SetVisible(mode == "Rainbow" or mode == "Gradient")
+        end
+
+        if sat then
+            sat:SetVisible(mode == "Rainbow")
+        end
+    end
+
+    ui:CreateDivider({
+        Name = "Arraylist",
+    })
+
+    ui:CreateToggle({
+        Name = "Enabled",
+        Flag = "ArrayList.Enabled",
+        Default = ac.Enabled,
+
+        Callback = function(v)
+            al:Set("Enabled", v)
+        end,
+    })
+
+    ui:CreateToggle({
+        Name = "Show logo",
+        Flag = "ArrayList.Logo",
+        Default = ac.ShowLogo,
+
+        Callback = function(v)
+            al:Set("ShowLogo", v)
+        end,
+    })
+
+    ui:CreateToggle({
+        Name = "Side bar",
+        Flag = "ArrayList.Bar",
+        Default = ac.Bar,
+
+        Callback = function(v)
+            al:Set("Bar", v)
+        end,
+    })
+
+    ui:CreateDropdown({
+        Name = "Position",
+        Flag = "ArrayList.Position",
+        Options = {
+            "TopLeft",
+            "TopRight",
+            "BottomLeft",
+            "BottomRight",
+        },
+        Default = ac.Position,
+
+        Callback = function(v)
+            al:Set("Position", v)
+        end,
+    })
+
+    ui:CreateDropdown({
+        Name = "Sort",
+        Flag = "ArrayList.Sort",
+        Options = {
+            "Length",
+            "Reverse",
+            "Alphabetical",
+        },
+        Default = ac.Sort,
+
+        Callback = function(v)
+            al:Set("Sort", v)
+        end,
+    })
+
+    ui:CreateSlider({
+        Name = "Offset X",
+        Flag = "ArrayList.OffsetX",
+        Min = 0,
+        Max = 600,
+        Default = ac.Offset.X,
+
+        Callback = function(v)
+            al:Set("OffsetX", v)
+        end,
+    })
+
+    ui:CreateSlider({
+        Name = "Offset Y",
+        Flag = "ArrayList.OffsetY",
+        Min = 0,
+        Max = 600,
+        Default = ac.Offset.Y,
+
+        Callback = function(v)
+            al:Set("OffsetY", v)
+        end,
+    })
+
+    ui:CreateSlider({
+        Name = "Text size",
+        Flag = "ArrayList.TextSize",
+        Min = 10,
+        Max = 28,
+        Default = ac.TextSize,
+
+        Callback = function(v)
+            al:Set("TextSize", v)
+        end,
+    })
+
+    ui:CreateSlider({
+        Name = "Background",
+        Flag = "ArrayList.Background",
+        Min = 0,
+        Max = 100,
+        Default = math.floor((1 - ac.Transparency) * 100 + 0.5),
+        Suffix = "%",
+
+        Callback = function(v)
+            al:Set("Opacity", v)
+        end,
+    })
+
+    ui:CreateDropdown({
+        Name = "Color mode",
+        Flag = "ArrayList.ColorMode",
+        Options = {
+            "Accent",
+            "Rainbow",
+            "Gradient",
+            "Custom",
+        },
+        Default = ac.ColorMode,
+
+        Callback = function(v)
+            al:Set("ColorMode", v)
+            updateVis(v)
+        end,
+    })
+
+    colorA = ui:CreateColorPicker({
+        Name = "Color",
+        Flag = "ArrayList.Color",
+        Default = ac.Color,
+
+        Callback = function(c)
+            al:Set("Color", c)
+        end,
+    })
+
+    colorB = ui:CreateColorPicker({
+        Name = "Color 2",
+        Flag = "ArrayList.Color2",
+        Default = ac.Color2,
+
+        Callback = function(c)
+            al:Set("Color2", c)
+        end,
+    })
+
+    speed = ui:CreateSlider({
+        Name = "Speed",
+        Flag = "ArrayList.Speed",
+        Min = 0.1,
+        Max = 2,
+        Default = ac.Speed,
+        Decimals = 1,
+
+        Callback = function(v)
+            al:Set("Speed", v)
+        end,
+    })
+
+    sat = ui:CreateSlider({
+        Name = "Saturation",
+        Flag = "ArrayList.Saturation",
+        Min = 20,
+        Max = 100,
+        Default = math.floor(ac.Saturation * 100 + 0.5),
+        Suffix = "%",
+
+        Callback = function(v)
+            al:Set("Saturation", v / 100)
+        end,
+    })
+
+    updateVis(ac.ColorMode)
+
+    ui:CreateDivider({
+        Name = "Interface",
+    })
+
+    ui:CreateToggle({
+        Name = "Auto scale",
+        Flag = "UI.AutoScale",
+        Default = self.Config.AutoScale ~= false,
+
+        Callback = function(v)
+            self.Config.AutoScale = v
+            self:_UpdateScale()
+        end,
+    })
+
+    ui:CreateSlider({
+        Name = "UI scale",
+        Flag = "UI.Scale",
+        Min = 0.5,
+        Max = 1.5,
+        Step = 0.05,
+        Decimals = 2,
+        Default = self.BaseScale or 1,
+
+        Callback = function(v)
+            self:SetScale(v)
+        end,
+    })
+
+    ui:CreateToggle({
+        Name = "Blur",
+        Flag = "UI.Blur",
+        Default = self.Blur.Enabled,
+
+        Callback = function(v)
+            self.Blur.Enabled = v
+            self:UpdateBlur()
+        end,
+    })
+
+    return {
+        Panel = panel,
+        Container = ui,
+        ArrayList = al,
+    }
 end
 
 function Library:CreateWindow(cfg)
@@ -1677,6 +2131,7 @@ function Library:CreateWindow(cfg)
 	local gui = Create("ScreenGui", { Name = cfg.Name .. "Lib", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = cfg.DisplayOrder })
 	if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
 	gui.Parent = cfg.Parent or GetGuiParent()
+    gui.OnTopOfCoreBlur = true
 	gui.DisplayOrder = 999999999
 	win.Gui = gui
 
