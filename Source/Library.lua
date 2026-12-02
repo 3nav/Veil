@@ -1000,7 +1000,7 @@ local DEFAULTS = {
 	DimTransparency = 0.55,
 	ArrayList = {},
 	Footer = true,
-	DisplayOrder = 100,
+	DisplayOrder = 99999999,
 	Parent = nil,
 }
 
@@ -1677,6 +1677,7 @@ function Library:CreateWindow(cfg)
 	local gui = Create("ScreenGui", { Name = cfg.Name .. "Lib", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = cfg.DisplayOrder })
 	if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
 	gui.Parent = cfg.Parent or GetGuiParent()
+	gui.DisplayOrder = 999999999
 	win.Gui = gui
 
 	win.Root = Frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
