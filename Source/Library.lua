@@ -1,6 +1,4 @@
--- yes i told claude to make this
--- my ram usage is 100 but idc
-
+-- i dont wanna bother removing comments
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -12,20 +10,28 @@ local rgb = Color3.fromRGB
 local AY, AX, AXY = Enum.AutomaticSize.Y, Enum.AutomaticSize.X, Enum.AutomaticSize.XY
 local LEFT, RIGHT, CENTER = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 local BY_ORDER = Enum.SortOrder.LayoutOrder
-
 local FontFamily = "rbxasset://fonts/families/GothamSSm.json"
 
 local Library = {
 	Version = "1.0.0",
-	Flags = {},
-	Options = {},
+	Flags = {}, -- flag -> value (this is what gets saved in profiles)
+	Options = {}, -- flag -> option object
 	Windows = {},
-	Icons = {},
+	Icons = {}, -- Library.Icons.Combat = "rbxassetid://123" then Icon = "Combat"
 	Radius = 6,
-	AutoScale = { Enabled = true, Reference = 1080, Strength = 0.6, Min = 0.5, Max = 1.2, Margin = 24 },
+
+	-- Auto scale: scale = clamp((screenHeight / Reference) ^ Strength, Min, Max), then shrunk further if the
+	-- sidebar wouldn't fit the screen. Strength 0.5 = follows the screen (small screen => smaller UI).
+	-- Strength 0 = fixed size, negative = inverse. Enabled = false turns it off.
+	AutoScale = { Enabled = true, Reference = 900, Strength = 0.5, Min = 0.6, Max = 1.25, Margin = 24 },
+
+	-- Exunys Config-Library. Set Library.ConfigLibrary to a loaded copy to skip the download.
 	ConfigLibrary = nil,
 	ConfigLibraryURL = "https://raw.githubusercontent.com/Exunys/Config-Library/main/Main.lua",
+
 	Anim = { Time = 0.18, Style = Enum.EasingStyle.Quint, Direction = Enum.EasingDirection.Out },
+
+	-- UIShadow settings (set Enabled = false to turn off)
 	Shadow = {
 		Enabled = true,
 		Color = rgb(0, 0, 0),
@@ -34,6 +40,7 @@ local Library = {
 		Offset = UDim2.fromOffset(0, 4),
 		Spread = UDim2.fromOffset(0, 0),
 	},
+
 	Theme = {
 		Accent = rgb(26, 158, 118),
 		Background = rgb(30, 30, 30),
@@ -46,13 +53,85 @@ local Library = {
 		TextActive = rgb(255, 255, 255),
 		ToggleOff = rgb(52, 52, 52),
 		Danger = rgb(210, 70, 70),
+		OnAccent = rgb(255, 255, 255), -- text/icons drawn on top of the accent color (enabled module rows)
+		Logo = rgb(255, 255, 255), -- tint for the window / arraylist logo
 	},
+
 	Fonts = {
 		Regular = Font.new(FontFamily, Enum.FontWeight.Regular),
 		Medium = Font.new(FontFamily, Enum.FontWeight.Medium),
 		Bold = Font.new(FontFamily, Enum.FontWeight.Bold),
 		Logo = Font.new(FontFamily, Enum.FontWeight.Heavy, Enum.FontStyle.Italic),
 	},
+}
+
+--------------------------------------------------------------------------------
+-- Helpers
+--------------------------------------------------------------------------------
+
+-- Theme presets: Library:SetPreset("Rose") or Category:CreateThemeModule(). Palettes follow well-known published
+-- ones (Rosé Pine, Catppuccin Mocha / Latte, Nord, Dracula, Gruvbox-style gold) adapted to this UI's theme colors.
+-- Add your own: Library.Presets.MyTheme = { Accent = ..., Background = ..., ... } and append it to Library.PresetOrder.
+local WHITE = rgb(255, 255, 255)
+local function preset(t)
+	t.PanelHeader = t.PanelHeader or t.Background
+	t.Danger = t.Danger or rgb(210, 70, 70)
+	t.OnAccent = t.OnAccent or WHITE
+	return t
+end
+
+Library.PresetOrder = { "Dark", "Rose", "Gold", "Baby Blue", "White", "Lavender", "Nord", "Dracula", "Crimson", "Orange" }
+Library.Presets = {
+	Dark = preset({ -- the default look
+		Accent = rgb(26, 158, 118), Background = rgb(30, 30, 30), Header = rgb(24, 24, 24), Hover = rgb(40, 40, 40),
+		Elevated = rgb(26, 26, 26), Text = rgb(176, 176, 176), TextDim = rgb(104, 104, 104), TextActive = WHITE,
+		ToggleOff = rgb(52, 52, 52), Logo = WHITE,
+	}),
+	Rose = preset({ -- Rosé Pine
+		Accent = rgb(235, 111, 146), Background = rgb(31, 29, 46), Header = rgb(25, 23, 36), Hover = rgb(38, 35, 58),
+		Elevated = rgb(27, 25, 40), Text = rgb(144, 140, 170), TextDim = rgb(110, 106, 134), TextActive = rgb(224, 222, 244),
+		ToggleOff = rgb(64, 61, 82), Logo = rgb(224, 222, 244),
+	}),
+	Gold = preset({
+		Accent = rgb(228, 170, 62), Background = rgb(32, 29, 24), Header = rgb(25, 23, 19), Hover = rgb(46, 42, 34),
+		Elevated = rgb(27, 25, 20), Text = rgb(182, 171, 150), TextDim = rgb(112, 104, 90), TextActive = rgb(250, 241, 222),
+		ToggleOff = rgb(60, 55, 45), OnAccent = rgb(32, 26, 12), Logo = rgb(250, 241, 222),
+	}),
+	["Baby Blue"] = preset({
+		Accent = rgb(137, 207, 240), Background = rgb(24, 29, 40), Header = rgb(19, 23, 32), Hover = rgb(37, 44, 59),
+		Elevated = rgb(21, 26, 36), Text = rgb(158, 172, 194), TextDim = rgb(95, 108, 130), TextActive = rgb(240, 247, 255),
+		ToggleOff = rgb(46, 55, 72), OnAccent = rgb(12, 28, 44), Logo = rgb(240, 247, 255),
+	}),
+	White = preset({ -- light theme, Catppuccin Latte
+		Accent = rgb(30, 102, 245), Background = rgb(239, 241, 245), Header = rgb(220, 224, 232), Hover = rgb(204, 208, 218),
+		Elevated = rgb(230, 233, 239), Text = rgb(92, 95, 119), TextDim = rgb(140, 143, 161), TextActive = rgb(40, 42, 60),
+		ToggleOff = rgb(188, 192, 204), Danger = rgb(210, 15, 57), Logo = rgb(40, 42, 60),
+	}),
+	Lavender = preset({ -- Catppuccin Mocha
+		Accent = rgb(203, 166, 247), Background = rgb(30, 30, 46), Header = rgb(24, 24, 37), Hover = rgb(49, 50, 68),
+		Elevated = rgb(26, 26, 40), Text = rgb(166, 173, 200), TextDim = rgb(108, 112, 134), TextActive = rgb(205, 214, 244),
+		ToggleOff = rgb(69, 71, 90), OnAccent = rgb(24, 24, 37), Logo = rgb(205, 214, 244),
+	}),
+	Nord = preset({
+		Accent = rgb(136, 192, 208), Background = rgb(46, 52, 64), Header = rgb(36, 41, 51), Hover = rgb(59, 66, 82),
+		Elevated = rgb(41, 46, 57), Text = rgb(172, 181, 196), TextDim = rgb(97, 110, 136), TextActive = rgb(236, 239, 244),
+		ToggleOff = rgb(67, 76, 94), OnAccent = rgb(36, 41, 51), Logo = rgb(236, 239, 244),
+	}),
+	Dracula = preset({
+		Accent = rgb(189, 147, 249), Background = rgb(40, 42, 54), Header = rgb(33, 34, 44), Hover = rgb(54, 57, 73),
+		Elevated = rgb(35, 36, 47), Text = rgb(180, 184, 205), TextDim = rgb(98, 114, 164), TextActive = rgb(248, 248, 242),
+		ToggleOff = rgb(68, 71, 90), OnAccent = rgb(33, 34, 44), Danger = rgb(255, 85, 85), Logo = rgb(248, 248, 242),
+	}),
+	Crimson = preset({
+		Accent = rgb(214, 56, 72), Background = rgb(30, 27, 28), Header = rgb(24, 21, 22), Hover = rgb(43, 38, 39),
+		Elevated = rgb(26, 23, 24), Text = rgb(176, 170, 170), TextDim = rgb(108, 100, 102), TextActive = WHITE,
+		ToggleOff = rgb(54, 48, 50), Logo = WHITE,
+	}),
+	Orange = preset({
+		Accent = rgb(255, 128, 32), Background = rgb(30, 30, 30), Header = rgb(24, 24, 24), Hover = rgb(40, 40, 40),
+		Elevated = rgb(26, 26, 26), Text = rgb(176, 176, 176), TextDim = rgb(104, 104, 104), TextActive = WHITE,
+		ToggleOff = rgb(52, 52, 52), Logo = WHITE,
+	}),
 }
 
 local function Merge(base, extra)
@@ -114,6 +193,8 @@ local function Pad(parent, l, t, r, b)
 	})
 end
 
+-- Corner(parent, radius, topLeft, topRight, bottomLeft, bottomRight)
+-- Individual radii use the new UICorner TopLeftRadius / TopRightRadius / BottomLeftRadius / BottomRightRadius.
 local function Corner(parent, radius, tl, tr, bl, br)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius or Library.Radius)
@@ -180,6 +261,7 @@ local function GetGuiParent()
 	return Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
+-- Calls cb(position, started) while the pointer is held down on `area`.
 local function Drag(area, cb)
 	area.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
@@ -228,6 +310,22 @@ local function MakeDraggable(handle, target, win, onStart)
 	end)
 end
 
+-- Animated open/close for a clipped frame whose content height is known.
+-- Note: UIListLayout.AbsoluteContentSize is in screen pixels (it includes every UIScale above it), but Size offsets
+-- are in UI units, so heights must be divided by the total scale. ContentY() does that.
+local function ScaleOf(inst)
+	local s = 1
+	while inst and inst ~= game do
+		local u = inst:FindFirstChildOfClass("UIScale")
+		if u then s *= u.Scale end
+		inst = inst.Parent
+	end
+	return s
+end
+
+local function ContentY(layout)
+	return layout.AbsoluteContentSize.Y / math.max(ScaleOf(layout.Parent), 0.01)
+end
 local function Expander(ext, getHeight, layout)
 	local state = { Open = false }
 	local function size() return UDim2.new(1, 0, 0, state.Open and getHeight() or 0) end
@@ -242,6 +340,10 @@ local function Expander(ext, getHeight, layout)
 	end
 	return state
 end
+
+--------------------------------------------------------------------------------
+-- Classes
+--------------------------------------------------------------------------------
 
 local Window, Panel, Category, Module, Container = {}, {}, {}, {}, {}
 Window.__index, Panel.__index, Category.__index, Module.__index, Container.__index = Window, Panel, Category, Module, Container
@@ -279,6 +381,8 @@ local function NameLabel(parent, text, size)
 	})
 end
 
+------------------------------ Toggle ------------------------------------------
+
 function Elements.Toggle(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
 	local opt = { Type = "Toggle", Callback = cfg.Callback, Value = cfg.Default == true }
@@ -306,6 +410,8 @@ function Elements.Toggle(ctx, parent, cfg)
 	Register(opt, ctx, cfg)
 	return opt
 end
+
+------------------------------ Slider ------------------------------------------
 
 function Elements.Slider(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
@@ -407,6 +513,8 @@ function Elements.Slider(ctx, parent, cfg)
 	return opt
 end
 
+------------------------------ Dropdown ----------------------------------------
+
 function Elements.Dropdown(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
 	local multi = cfg.Multi == true
@@ -428,7 +536,7 @@ function Elements.Dropdown(ctx, parent, cfg)
 	local valueLabel = Label({ Parent = head, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -32, 0.5, 0), Size = UDim2.fromOffset(100, 20), TextXAlignment = RIGHT, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd })
 	local ext = Frame({ Parent = holder, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ClipsDescendants = true })
 	local layout = Create("UIListLayout", { Parent = ext, SortOrder = BY_ORDER })
-	local exp = Expander(ext, function() return layout.AbsoluteContentSize.Y end, layout)
+	local exp = Expander(ext, function() return ContentY(layout) end, layout)
 
 	local items = {}
 	local function selected(name)
@@ -508,6 +616,8 @@ function Elements.Dropdown(ctx, parent, cfg)
 	return opt
 end
 
+------------------------------ TextBox -----------------------------------------
+
 function Elements.TextBox(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
 	local opt = { Type = "TextBox", Callback = cfg.Callback, Value = cfg.Default or "" }
@@ -548,6 +658,8 @@ function Elements.TextBox(ctx, parent, cfg)
 	Register(opt, ctx, cfg)
 	return opt
 end
+
+------------------------------ Keybind -----------------------------------------
 
 function Elements.Keybind(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
@@ -597,6 +709,8 @@ function Elements.Keybind(ctx, parent, cfg)
 	Register(opt, ctx, cfg)
 	return opt
 end
+
+------------------------------ ColorPicker -------------------------------------
 
 function Elements.ColorPicker(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
@@ -681,6 +795,8 @@ function Elements.ColorPicker(ctx, parent, cfg)
 	return opt
 end
 
+------------------------------ Button / Label / Divider ------------------------
+
 function Elements.Button(ctx, parent, cfg)
 	local win, T = ctx.Window, Library.Theme
 	local opt = { Type = "Button", Callback = cfg.Callback }
@@ -728,6 +844,7 @@ function Elements.Divider(ctx, parent, cfg)
 	return opt
 end
 
+-- Adds Create<Element> methods to a class (needs self._ctx, self._content)
 local function AddElementMethods(class)
 	for _, kind in ipairs({ "Toggle", "Slider", "Dropdown", "TextBox", "Keybind", "ColorPicker", "Button", "Label", "Divider" }) do
 		class["Create" .. kind] = function(self, cfg)
@@ -743,13 +860,19 @@ end
 AddElementMethods(Module)
 AddElementMethods(Container)
 
+--------------------------------------------------------------------------------
+-- Module
+--------------------------------------------------------------------------------
+
 function Module:SetEnabled(v, silent)
+	if self.SettingsOnly then return end
 	v = v == true
 	if self.Enabled == v then return end
 	self.Enabled, self.Value = v, v
 	Library.Flags[self.Flag] = v
 	self._render(false)
 	if self.Window.ArrayList then self.Window.ArrayList:Update(self) end
+	if self.Window.KeybindList then self.Window.KeybindList:Update(self) end
 	if not silent and self.Callback then task.spawn(self.Callback, v) end
 end
 function Module:Set(v, silent) self:SetEnabled(v, silent) end
@@ -763,6 +886,7 @@ function Module:SetKeybind(key, silent)
 	Library.Flags[flag] = key or "None"
 	if Library.Options[flag] then Library.Options[flag].Value = key or "None" end
 	self._renderPill(false)
+	if self.Window.KeybindList then self.Window.KeybindList:Update(self) end
 end
 
 function Module:SetExpanded(v) self._expander.Set(v) end
@@ -787,6 +911,8 @@ function Category:CreateModule(cfg)
 	module._ctx = { Window = win, Prefix = module.Flag }
 	module.ArrayName = cfg.ArrayName or cfg.Name
 	module.ArrayHidden = cfg.ArrayList == false
+	module.KeybindHidden = cfg.KeybindList == false
+	module.SettingsOnly = cfg.SettingsOnly == true -- row click opens the options instead of toggling (no keybind)
 
 	local holder = Frame({ Parent = self.Panel.Body, LayoutOrder = self._order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = AY, BackgroundTransparency = 1 })
 	Create("UIListLayout", { Parent = holder, SortOrder = BY_ORDER })
@@ -811,14 +937,16 @@ function Category:CreateModule(cfg)
 	Corner(pill, 4)
 	Pad(pill, 6, 0, 6, 0)
 	module._pill = pill
+	if module.SettingsOnly then pill.Visible = false end
 
 	local settings = Frame({ Parent = holder, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), ClipsDescendants = true })
 	win:Themed(settings, "BackgroundColor3", "Elevated")
 	local layout = Create("UIListLayout", { Parent = settings, SortOrder = BY_ORDER })
 	Pad(settings, 0, 4, 0, 6)
 	module._content = settings
-	module._expander = Expander(settings, function() return layout.AbsoluteContentSize.Y + 10 end, layout)
+	module._expander = Expander(settings, function() return ContentY(layout) + 10 end, layout)
 
+	-- state / visuals
 	local hovers, listening = { row = false, dots = false, pill = false }, false
 	local function isHover() return hovers.row or hovers.dots or hovers.pill end
 
@@ -830,7 +958,7 @@ function Category:CreateModule(cfg)
 			BackgroundColor3 = on and T.Accent:Lerp(rgb(0, 0, 0), 0.3) or T.ToggleOff,
 			BackgroundTransparency = show and 0 or 1,
 			TextTransparency = show and 0 or 1,
-			TextColor3 = (module.Bind or listening) and T.TextActive or T.TextDim,
+			TextColor3 = (module.Bind or listening) and (on and T.OnAccent or T.TextActive) or T.TextDim,
 		}, instant, 0.14)
 	end
 	module._renderPill = renderPill
@@ -839,9 +967,9 @@ function Category:CreateModule(cfg)
 		local on, hov = module.Enabled, isHover()
 		local bg = on and (hov and T.Accent:Lerp(rgb(255, 255, 255), 0.07) or T.Accent) or (hov and T.Hover or T.Background)
 		Apply(row, { BackgroundColor3 = bg }, instant, 0.14)
-		Apply(nameLabel, { TextColor3 = on and T.TextActive or (hov and T.TextActive:Lerp(T.Text, 0.35) or T.Text) }, instant, 0.14)
+		Apply(nameLabel, { TextColor3 = on and T.OnAccent or (hov and T.TextActive:Lerp(T.Text, 0.35) or T.Text) }, instant, 0.14)
 		for _, d in ipairs(dotFrames) do
-			Apply(d, { BackgroundColor3 = on and T.TextActive or T.TextDim }, instant, 0.14)
+			Apply(d, { BackgroundColor3 = on and T.OnAccent or T.TextDim }, instant, 0.14)
 		end
 		renderPill(instant)
 	end
@@ -856,7 +984,9 @@ function Category:CreateModule(cfg)
 	local function toggleSettings()
 		if module._hasOptions then module._expander.Set(not module._expander.Open) end
 	end
-	row.MouseButton1Click:Connect(function() module:Toggle() end)
+	row.MouseButton1Click:Connect(function()
+		if module.SettingsOnly then toggleSettings() else module:Toggle() end
+	end)
 	row.MouseButton2Click:Connect(toggleSettings)
 	dots.MouseButton1Click:Connect(toggleSettings)
 	pill.MouseButton1Click:Connect(function()
@@ -868,6 +998,7 @@ function Category:CreateModule(cfg)
 		end)
 	end)
 
+	-- keybind (Toggle or Hold)
 	table.insert(win.Keybinds, {
 		Get = function() return module.Bind end,
 		Down = function() if module.Mode == "Hold" then module:SetEnabled(true) else module:Toggle() end end,
@@ -886,6 +1017,10 @@ function Category:CreateModule(cfg)
 	table.insert(self.Modules, module)
 	return module
 end
+
+--------------------------------------------------------------------------------
+-- Panel (a draggable, collapsible floating list)
+--------------------------------------------------------------------------------
 
 function Panel.new(win, cfg)
 	local T = Library.Theme
@@ -922,6 +1057,7 @@ function Panel.new(win, cfg)
 	win:Themed(chev, "TextColor3", "TextDim")
 	self.Chevron = chev
 
+	-- Scrolls instead of growing once the content is taller than Window:PanelMaxHeight()
 	local body = Create("ScrollingFrame", {
 		Parent = container, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 3, ScrollBarImageTransparency = 0.2, ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -950,7 +1086,7 @@ end
 
 function Panel:_TargetHeight()
 	if self.Collapsed then return 0 end
-	return math.min(self.Layout.AbsoluteContentSize.Y, self.Window:PanelMaxHeight())
+	return math.min(ContentY(self.Layout), self.Window:PanelMaxHeight())
 end
 
 function Panel:Resize()
@@ -985,23 +1121,28 @@ function Panel:SetOpen(open)
 	end
 end
 
+--------------------------------------------------------------------------------
+-- Window
+--------------------------------------------------------------------------------
+
 local DEFAULTS = {
-	Name = "Veil",
-	Logo = { Text = "Veil", Tag = "v67" },
+	Name = "Vape",
+	Logo = { Text = "VAPE", Tag = "V4" },
 	Position = UDim2.fromOffset(60, 70),
 	SidebarWidth = 220,
 	PanelWidth = 220,
 	PanelGap = 14,
-	PanelMaxItems = 8,
-	ToggleKey = Enum.KeyCode.Insert,
-	ExclusivePanels = false,
-	Scale = 1,
-	AutoScale = true,
-	Blur = true,
-	DimTransparency = 0.55,
-	ArrayList = {},
-	Footer = true,
-	DisplayOrder = 99999999,
+	PanelMaxItems = 8, -- panels scroll once they hold more than this many rows
+	ToggleKey = Enum.KeyCode.RightShift,
+	ExclusivePanels = false, -- false = multiple panels open at once, true = opening one closes the others
+	Scale = 1, -- your own multiplier, on top of the auto scale
+	AutoScale = true, -- set false for this window to ignore Library.AutoScale
+	Blur = true, -- background blur while the UI is open (falls back to a dark overlay)
+	DimTransparency = 0.55, -- transparency of the fallback overlay
+	ArrayList = {}, -- see CreateArrayList; ArrayList = false disables it
+	KeybindList = {}, -- see CreateKeybindList; KeybindList = false disables it
+	Footer = true, -- true | false | { Left = "text", Right = "text" }
+	DisplayOrder = 999999999, -- above everything, incl. the core blur
 	Parent = nil,
 }
 
@@ -1034,25 +1175,32 @@ function Window:_BuildLogo(holder, logo, key)
 	if logo.Image then
 		image = Create("ImageLabel", {
 			Parent = holder, BackgroundTransparency = 1, Image = ResolveIcon(logo.Image), ScaleType = Enum.ScaleType.Fit,
-			Size = logo.Size or UDim2.fromOffset(90, 26), ImageColor3 = logo.Color or rgb(255, 255, 255),
+			Size = logo.Size or UDim2.fromOffset(90, 26), ImageColor3 = logo.Color or T.Logo,
 		})
 	else
 		text = Label({
 			Parent = holder, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, Text = logo.Text or self.Config.Name,
-			FontFace = logo.Font or Library.Fonts.Logo, TextSize = logo.TextSize or 22, TextColor3 = logo.Color or rgb(255, 255, 255),
+			FontFace = logo.Font or Library.Fonts.Logo, TextSize = logo.TextSize or 22, TextColor3 = logo.Color or T.Logo,
 		})
 	end
+	local stroke, tl
 	if logo.Tag then
 		tag = Frame({ Parent = holder, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, BackgroundTransparency = 1 })
 		Corner(tag, 3)
 		Pad(tag, 4, 1, 4, 1)
-		local stroke = Create("UIStroke", { Parent = tag, Thickness = 1, Color = T.Accent })
-		local tl = Label({ Parent = tag, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, Text = logo.Tag, TextSize = 10, FontFace = Library.Fonts.Bold, TextColor3 = T.Accent })
-		self._logoBinds[key] = self:Bind(function(instant)
+		stroke = Create("UIStroke", { Parent = tag, Thickness = 1, Color = T.Accent })
+		tl = Label({ Parent = tag, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, Text = logo.Tag, TextSize = 10, FontFace = Library.Fonts.Bold, TextColor3 = T.Accent })
+	end
+	-- logo + tag follow the theme (set logo.Color / logo.TagColor / logo.AutoTint = false to opt out)
+	self._logoBinds[key] = self:Bind(function(instant)
+		local c = logo.Color or Library.Theme.Logo
+		if text then Apply(text, { TextColor3 = c }, instant) end
+		if image and logo.AutoTint ~= false then Apply(image, { ImageColor3 = c }, instant) end
+		if stroke then
 			Apply(stroke, { Color = logo.TagColor or Library.Theme.Accent }, instant)
 			Apply(tl, { TextColor3 = logo.TagColor or Library.Theme.Accent }, instant)
-		end)
-	end
+		end
+	end)
 end
 
 function Window:SetLogo(logo)
@@ -1080,51 +1228,12 @@ function Window:SetScale(s)
 	self:_UpdateScale()
 end
 
+-- Tallest a panel may get (in UI units) before it scrolls: PanelMaxItems rows, but never taller than the screen.
 function Window:PanelMaxHeight()
-    local a = Library.AutoScale
-    local limit = (self.Config.PanelMaxItems or 8) * 40 + 6
-    local screen = self.Gui.AbsoluteSize.Y / math.max(self.Scale, 0.01)
-
-    return math.max(
-        120,
-        math.min(limit, screen - 42 - (a.Margin or 24) * 2)
-    )
-end
-
-function Window:_UpdateScale()
-    local s = self.BaseScale or 1
-    local a = Library.AutoScale
-    local h = self.Gui.AbsoluteSize.Y
-
-    if h < 2 then
-        local cam = workspace.CurrentCamera
-        h = cam and cam.ViewportSize.Y or a.Reference
-    end
-
-    if self.Config.AutoScale ~= false and a.Enabled then
-        s *= math.clamp(
-            (h / a.Reference) ^ a.Strength,
-            a.Min,
-            a.Max
-        )
-
-        local fit = (h - (a.Margin or 24) * 2)
-            / math.max(self._sidebarHeight or 400, 1)
-
-        s = math.min(s, math.max(fit, 0.35))
-    end
-
-    self.Scale = s
-    self.RootScale.Scale = s
-    self.Root.Size = UDim2.fromScale(1 / s, 1 / s)
-
-    if self.ArrayScale then
-        self.ArrayScale.Scale = s
-    end
-
-    for _, p in ipairs(self.Panels) do
-        p:Resize()
-    end
+	local a = Library.AutoScale
+	local limit = (self.Config.PanelMaxItems or 8) * 40 + 6
+	local screen = self.Gui.AbsoluteSize.Y / math.max(self.Scale, 0.01)
+	return math.max(120, math.min(limit, screen - 42 - (a.Margin or 24) * 2))
 end
 
 function Window:_UpdateScale()
@@ -1137,6 +1246,7 @@ function Window:_UpdateScale()
 	end
 	if self.Config.AutoScale ~= false and a.Enabled then
 		s *= math.clamp((h / a.Reference) ^ a.Strength, a.Min, a.Max)
+		-- never let the sidebar be taller than the screen
 		local fit = (h - (a.Margin or 24) * 2) / math.max(self._sidebarHeight or 400, 1)
 		s = math.min(s, math.max(fit, 0.35))
 	end
@@ -1144,9 +1254,12 @@ function Window:_UpdateScale()
 	self.RootScale.Scale = s
 	self.Root.Size = UDim2.fromScale(1 / s, 1 / s)
 	if self.ArrayScale then self.ArrayScale.Scale = s end
+	if self.KeybindScale then self.KeybindScale.Scale = s end
 	for _, p in ipairs(self.Panels) do p:Resize() end
 end
 
+-- Mirrors: SetRobloxGuiFocused((visible or connection error) and Blur.Enabled)
+-- Falls back to a black transparent overlay when the call isn't allowed (e.g. Studio).
 function Window:UpdateBlur()
 	local okErr, errType = pcall(function() return GuiService:GetErrorType() end)
 	local errorState = okErr and errType ~= Enum.ConnectionError.OK
@@ -1214,13 +1327,8 @@ function Window:_AddSidebarRow(cfg)
 	local T = Library.Theme
 	local row = {}
 	self._sidebarHeight += 40
-    self:_UpdateScale()
-
-    local btn = Button({
-        Parent = self.SidebarList,
-        LayoutOrder = self:_NextOrder(),
-        Size = UDim2.new(1, 0, 0, 40),
-    })
+	self:_UpdateScale()
+	local btn = Button({ Parent = self.SidebarList, LayoutOrder = self:_NextOrder(), Size = UDim2.new(1, 0, 0, 40) })
 	local x = 16
 	local icon
 	if cfg.Icon then
@@ -1288,6 +1396,10 @@ function Window:CreateCategory(cfg)
 	return cat
 end
 
+--------------------------------------------------------------------------------
+-- Profiles (uses Exunys Config-Library)
+--------------------------------------------------------------------------------
+
 function Library:GetConfigLibrary()
 	if self.ConfigLibrary then return self.ConfigLibrary end
 	local ok, res = pcall(function() return loadstring(game:HttpGet(self.ConfigLibraryURL))() end)
@@ -1313,7 +1425,9 @@ function Library:ApplyFlags(data)
 end
 
 local function FsSupported()
-	return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfolder) == "function" and typeof(makefolder) == "function" and typeof(listfiles) == "function" and typeof(isfile) == "function" and typeof(delfile) == "function"
+	return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfolder) == "function"
+		and typeof(makefolder) == "function" and typeof(listfiles) == "function" and typeof(isfile) == "function"
+		and typeof(delfile) == "function"
 end
 
 function Window:CreateProfiles(cfg)
@@ -1448,6 +1562,7 @@ function Window:CreateProfiles(cfg)
 	end })
 	holder:CreateButton({ Name = "Save current", Callback = function() profiles:Save(profiles.Current) end })
 
+	self:Bind(function(instant) if not instant then refresh() end end) -- recolor rows on theme changes
 	self.Profiles = profiles
 	task.defer(function()
 		refresh()
@@ -1458,6 +1573,35 @@ function Window:CreateProfiles(cfg)
 	return profiles
 end
 
+--------------------------------------------------------------------------------
+-- Library level API
+--------------------------------------------------------------------------------
+
+function Library:SetPreset(name)
+	local p = self.Presets[name]
+	if not p then return false end
+	local theme = {}
+	for k, v in pairs(self.Presets.Dark) do theme[k] = v end
+	for k, v in pairs(p) do theme[k] = v end
+	self.CurrentPreset = name
+	self:SetTheme(theme)
+	local o = self.Options["Theme.Preset"] -- keep the dropdown in sync when called from code
+	if o and o.Value ~= name then o:Set(name, true) end
+	return true
+end
+
+-- A settings-only module with a preset dropdown that recolors the whole UI. Saved in profiles (flag Theme.Preset).
+--   Category:CreateThemeModule({ Name = "Theme", Default = "Dark" })
+function Category:CreateThemeModule(cfg)
+	cfg = cfg or {}
+	local module = self:CreateModule({ Name = cfg.Name or "Theme", SettingsOnly = true, ArrayList = false, KeybindList = false })
+	module:CreateDropdown({
+		Name = "Preset", Flag = "Theme.Preset", Options = Library.PresetOrder, Default = cfg.Default or "Dark",
+		Callback = function(v) Library:SetPreset(v) end,
+	})
+	return module
+end
+
 function Library:SetTheme(tbl)
 	for k, v in pairs(tbl) do self.Theme[k] = v end
 	for _, w in ipairs(self.Windows) do w:Refresh() end
@@ -1465,10 +1609,9 @@ end
 
 function Library:_NotifyHolder()
 	if self._notifyHolder and self._notifyHolder.Parent then return self._notifyHolder end
-	local gui = Create("ScreenGui", { Name = "VapeLibNotifications", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 1000 })
+	local gui = Create("ScreenGui", { Name = "VapeLibNotifications", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 1000000000 })
+	pcall(function() gui.OnTopOfCoreBlur = true end)
 	if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
-    gui.OnTopOfCoreBlur = true
-	gui.DisplayOrder = 999999999
 	gui.Parent = GetGuiParent()
 	local holder = Frame({ Parent = gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16), Size = UDim2.new(0, 260, 1, -32), BackgroundTransparency = 1 })
 	Create("UIListLayout", { Parent = holder, SortOrder = BY_ORDER, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom })
@@ -1516,608 +1659,531 @@ function Window:Destroy()
 	if i then table.remove(Library.Windows, i) end
 end
 
-local function CreateArrayList(win, userCfg)
-    local u = type(userCfg) == "table" and userCfg or {}
-
-    local cfg = Merge({
-        Enabled = true,
-        Position = "TopLeft",
-        Offset = Vector2.new(14, 14),
-        TextSize = 16,
-        Transparency = 0.45,
-        Logo = true,
-        ShowLogo = true,
-        BarWidth = 3,
-        Bar = true,
-        Sort = "Length",
-        ColorMode = "Accent",
-        Color = Library.Theme.Accent,
-        Color2 = rgb(70, 130, 255),
-        Speed = 0.4,
-        Saturation = 0.75,
-    }, u)
-
-    if userCfg == false then
-        cfg.Enabled = false
-    end
-
-    if u.Rainbow then
-        cfg.ColorMode = "Rainbow"
-    elseif u.Color and not u.ColorMode then
-        cfg.ColorMode = "Custom"
-    end
-
-    if cfg.Logo == false then
-        cfg.ShowLogo = false
-    end
-
-    local list = {
-        Config = cfg,
-        Entries = {},
-        Order = {},
-        _dirty = true,
-    }
-
-    local root = Frame({
-        Parent = win.Gui,
-        ZIndex = 2,
-        BackgroundTransparency = 1,
-        Size = UDim2.new(0, 0, 0, 0),
-        AutomaticSize = AXY,
-    })
-
-    win.ArrayScale = Create("UIScale", {
-        Parent = root,
-    })
-
-    local layout = Create("UIListLayout", {
-        Parent = root,
-        SortOrder = BY_ORDER,
-    })
-
-    list.Root = root
-
-    local logoHolder = Frame({
-        Parent = root,
-        LayoutOrder = -100000000,
-        Size = UDim2.new(0, 0, 0, 0),
-        AutomaticSize = AXY,
-        BackgroundTransparency = 1,
-    })
-
-    Create("UIListLayout", {
-        Parent = logoHolder,
-        FillDirection = Enum.FillDirection.Horizontal,
-        VerticalAlignment = Enum.VerticalAlignment.Center,
-        SortOrder = BY_ORDER,
-        Padding = UDim.new(0, 6),
-    })
-
-    Pad(logoHolder, 0, 0, 0, 4)
-
-    list.LogoHolder = logoHolder
-
-    local function isRight()
-        return cfg.Position == "TopRight" or cfg.Position == "BottomRight"
-    end
-
-    local function orderOf(entry)
-        local name = entry.Label.Text
-
-        if cfg.Sort == "Alphabetical" then
-            local l = string.lower(name)
-
-            return (string.byte(l, 1) or 0) * 65536
-                + (string.byte(l, 2) or 0) * 256
-                + (string.byte(l, 3) or 0)
-
-        elseif cfg.Sort == "Reverse" then
-            return math.floor(entry.Label.TextBounds.X)
-        end
-
-        return -math.floor(entry.Label.TextBounds.X)
-    end
-
-    local function style(entry, keepFade)
-        local right = isRight()
-        local bw = cfg.Bar and cfg.BarWidth or 0
-
-        entry.Row.Size = UDim2.new(0, 0, 0, cfg.TextSize + 8)
-
-        if not keepFade then
-            entry.Row.BackgroundTransparency = cfg.Transparency
-        end
-
-        entry.Label.TextSize = cfg.TextSize
-
-        entry.Pad.PaddingLeft = UDim.new(0, right and 6 or (bw + 6))
-        entry.Pad.PaddingRight = UDim.new(0, right and (bw + 6) or 6)
-
-        entry.Bar.Visible = cfg.Bar
-        entry.Bar.Size = UDim2.new(0, cfg.BarWidth, 1, 0)
-
-        entry.Bar.Position = right
-            and UDim2.new(1, -cfg.BarWidth, 0, 0)
-            or UDim2.new(0, 0, 0, 0)
-
-        entry.Row.LayoutOrder = orderOf(entry)
-    end
-
-    local function recolor()
-        if list._dirty then
-            table.clear(list.Order)
-
-            for _, e in pairs(list.Entries) do
-                table.insert(list.Order, e)
-            end
-
-            table.sort(list.Order, function(a, b)
-                return a.Row.LayoutOrder < b.Row.LayoutOrder
-            end)
-
-            list._dirty = false
-        end
-
-        local mode, t = cfg.ColorMode, os.clock()
-
-        for i, e in ipairs(list.Order) do
-            local c
-
-            if mode == "Rainbow" then
-                c = Color3.fromHSV(
-                    (t * cfg.Speed + i * 0.045) % 1,
-                    cfg.Saturation,
-                    1
-                )
-
-            elseif mode == "Gradient" then
-                c = cfg.Color:Lerp(
-                    cfg.Color2,
-                    (math.sin(t * cfg.Speed * 3 - i * 0.45) + 1) / 2
-                )
-
-            elseif mode == "Custom" then
-                c = cfg.Color
-
-            else
-                c = Library.Theme.Accent
-            end
-
-            e.Label.TextColor3 = c
-            e.Bar.BackgroundColor3 = c
-        end
-    end
-
-    function list:Apply()
-        local right = isRight()
-        local bottom = cfg.Position == "BottomLeft" or cfg.Position == "BottomRight"
-
-        local ox, oy = cfg.Offset.X, cfg.Offset.Y
-
-        root.Visible = cfg.Enabled
-
-        root.AnchorPoint = Vector2.new(
-            right and 1 or 0,
-            bottom and 1 or 0
-        )
-
-        root.Position = UDim2.new(
-            right and 1 or 0,
-            right and -ox or ox,
-            bottom and 1 or 0,
-            bottom and -oy or oy
-        )
-
-        layout.HorizontalAlignment = right
-            and Enum.HorizontalAlignment.Right
-            or Enum.HorizontalAlignment.Left
-
-        logoHolder.Visible = cfg.ShowLogo
-
-        for _, e in pairs(self.Entries) do
-            style(e)
-        end
-
-        self._dirty = true
-        recolor()
-    end
-
-    function list:Set(key, value)
-        if key == "OffsetX" then
-            cfg.Offset = Vector2.new(value, cfg.Offset.Y)
-
-        elseif key == "OffsetY" then
-            cfg.Offset = Vector2.new(cfg.Offset.X, value)
-
-        elseif key == "Opacity" then
-            cfg.Transparency = 1 - value / 100
-
-        else
-            cfg[key] = value
-        end
-
-        self:Apply()
-    end
-
-    function list:SetVisible(v)
-        self:Set("Enabled", v)
-    end
-
-    function list:Update(module)
-        local entry = self.Entries[module]
-
-        if module.Enabled and not module.ArrayHidden then
-            if entry then
-                return
-            end
-
-            local row = Frame({
-                Parent = root,
-                Size = UDim2.new(0, 0, 0, cfg.TextSize + 8),
-                AutomaticSize = AX,
-                BackgroundColor3 = rgb(0, 0, 0),
-                BackgroundTransparency = 1,
-            })
-
-            local label = Label({
-                Parent = row,
-                Size = UDim2.new(0, 0, 1, 0),
-                AutomaticSize = AX,
-                Text = module.ArrayName or module.Name,
-                TextSize = cfg.TextSize,
-                TextTransparency = 1,
-                TextStrokeColor3 = rgb(0, 0, 0),
-                TextStrokeTransparency = 0.8,
-            })
-
-            local pad = Pad(label, 6, 0, 6, 0)
-            local bar = Frame({ Parent = row })
-
-            local e = {
-                Row = row,
-                Label = label,
-                Pad = pad,
-                Bar = bar,
-            }
-
-            label:GetPropertyChangedSignal("TextBounds"):Connect(function()
-                row.LayoutOrder = orderOf(e)
-                list._dirty = true
-            end)
-
-            self.Entries[module] = e
-
-            style(e, true)
-
-            self._dirty = true
-            recolor()
-
-            Tween(row, {
-                BackgroundTransparency = cfg.Transparency,
-            }, 0.2)
-
-            Tween(label, {
-                TextTransparency = 0,
-            }, 0.2)
-
-        elseif entry then
-            entry.Row:Destroy()
-            self.Entries[module] = nil
-            self._dirty = true
-        end
-    end
-
-    win:Bind(function()
-        recolor()
-    end) -- theme changes
-
-    win:_Connect(RunService.Heartbeat, function()
-        if root.Visible and (cfg.ColorMode == "Rainbow" or cfg.ColorMode == "Gradient") then
-            recolor()
-        end
-    end)
-
-    list:Apply()
-
-    return list
+-- Overlay animations (shared by the arraylist and the keybind list)
+local GROW = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out) -- small -> full size, slight overshoot
+local SLIDE = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local SHRINK = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local function play(inst, info, props)
+	local t = TweenService:Create(inst, info, props)
+	t:Play()
+	return t
 end
 
+-- TextBounds is reported in screen pixels (it includes every UIScale above the label), so convert it to UI units
+-- before using it as a Size offset. Otherwise backgrounds come out too small when the UI is scaled below 100%.
+local function UnitWidth(label)
+	return label.TextBounds.X / math.max(ScaleOf(label), 0.01)
+end
+
+-- Arraylist overlay (always visible, even when the GUI is hidden). Everything here can be changed live:
+--   Library window cfg:  ArrayList = { Enabled, Position, Offset = Vector2, TextSize, Transparency, ShowLogo, Bar, Sort,
+--                        ColorMode = "Accent" | "Rainbow" | "Gradient" | "Custom", Color, Color2, Speed, Saturation }
+--   Position: "TopLeft" | "TopRight" | "BottomLeft" | "BottomRight"   Sort: "Length" | "Reverse" | "Alphabetical"
+--   Shorthands: ArrayList = { Rainbow = true } or { Color = Color3 }
+--   Runtime: Window.ArrayList:Set("ColorMode", "Rainbow"), :Set("OffsetX", 40), :Set("Opacity", 60) ...
+--   Per module: ArrayName = "text shown", ArrayList = false to hide that module.
+-- Modules grow in (small -> full) when enabled and shrink out when disabled.
+local function CreateArrayList(win, userCfg)
+	local u = type(userCfg) == "table" and userCfg or {}
+	local cfg = Merge({
+		Enabled = true, Position = "TopLeft", Offset = Vector2.new(14, 14), TextSize = 16, Transparency = 0.45,
+		Logo = true, ShowLogo = true, BarWidth = 3, Bar = true, Sort = "Length", ColorMode = "Accent",
+		Color = Library.Theme.Accent, Color2 = rgb(70, 130, 255), Speed = 0.4, Saturation = 0.75,
+	}, u)
+	if userCfg == false then cfg.Enabled = false end
+	if u.Rainbow then cfg.ColorMode = "Rainbow" elseif u.Color and not u.ColorMode then cfg.ColorMode = "Custom" end
+	if cfg.Logo == false then cfg.ShowLogo = false end
+
+	local list = { Config = cfg, Entries = {}, Order = {}, _dirty = true }
+
+	local root = Frame({
+		Parent = win.Gui, ZIndex = 2, BackgroundTransparency = 1,
+		Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY,
+	})
+	win.ArrayScale = Create("UIScale", { Parent = root })
+	local layout = Create("UIListLayout", { Parent = root, SortOrder = BY_ORDER })
+	list.Root = root
+
+	local logoHolder = Frame({ Parent = root, LayoutOrder = -100000000, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY, BackgroundTransparency = 1 })
+	Create("UIListLayout", { Parent = logoHolder, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = BY_ORDER, Padding = UDim.new(0, 6) })
+	Pad(logoHolder, 0, 0, 0, 4)
+	list.LogoHolder = logoHolder
+
+	local function isRight() return cfg.Position == "TopRight" or cfg.Position == "BottomRight" end
+
+	local function orderOf(entry)
+		local name = entry.Label.Text
+		if cfg.Sort == "Alphabetical" then
+			local l = string.lower(name)
+			return (string.byte(l, 1) or 0) * 65536 + (string.byte(l, 2) or 0) * 256 + (string.byte(l, 3) or 0)
+		elseif cfg.Sort == "Reverse" then
+			return math.floor(UnitWidth(entry.Label))
+		end
+		return -math.floor(UnitWidth(entry.Label))
+	end
+
+	local function style(e)
+		local right = isRight()
+		local bw = cfg.Bar and cfg.BarWidth or 0
+		local h = cfg.TextSize + 8
+		local w = math.ceil(UnitWidth(e.Label) * 1.06) + 13 + bw -- 6% safety: TextBounds is pixel-rounded at small scales
+		e.H, e.W = h, w
+		e.Label.TextSize = cfg.TextSize
+		e.Pad.PaddingLeft = UDim.new(0, right and 6 or (bw + 6))
+		e.Pad.PaddingRight = UDim.new(0, right and (bw + 6) or 6)
+		e.Bar.Visible = cfg.Bar
+		e.Bar.Size = UDim2.new(0, cfg.BarWidth, 1, 0)
+		e.Bar.Position = right and UDim2.new(1, -cfg.BarWidth, 0, 0) or UDim2.new(0, 0, 0, 0)
+		e.Body.AnchorPoint = Vector2.new(right and 1 or 0, 0.5)
+		e.Body.Position = UDim2.new(right and 1 or 0, 0, 0.5, 0)
+		e.Body.Size = UDim2.new(1, 0, 0, h)
+		e.Row.Size = UDim2.new(0, w, 0, math.floor(h * e.Grow.Value + 0.5))
+		if e.Settled then e.Body.BackgroundTransparency = cfg.Transparency end
+		e.Row.LayoutOrder = orderOf(e)
+	end
+
+	local function recolor()
+		if list._dirty then
+			table.clear(list.Order)
+			for _, e in pairs(list.Entries) do table.insert(list.Order, e) end
+			table.sort(list.Order, function(a, b) return a.Row.LayoutOrder < b.Row.LayoutOrder end)
+			list._dirty = false
+		end
+		local mode, t = cfg.ColorMode, os.clock()
+		for i, e in ipairs(list.Order) do
+			local c
+			if mode == "Rainbow" then
+				c = Color3.fromHSV((t * cfg.Speed + i * 0.045) % 1, cfg.Saturation, 1)
+			elseif mode == "Gradient" then
+				c = cfg.Color:Lerp(cfg.Color2, (math.sin(t * cfg.Speed * 3 - i * 0.45) + 1) / 2)
+			elseif mode == "Custom" then
+				c = cfg.Color
+			else
+				c = Library.Theme.Accent
+			end
+			e.Label.TextColor3 = c
+			e.Bar.BackgroundColor3 = c
+		end
+	end
+
+	local function add(module)
+		local row = Frame({ Parent = root, BackgroundTransparency = 1, Size = UDim2.new(0, 0, 0, 0) })
+		local grow = Create("NumberValue", { Parent = row, Value = 0 })
+		local body = Frame({ Parent = row, BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 1 })
+		local scale = Create("UIScale", { Parent = body, Scale = 0.2 })
+		local label = Label({
+			Parent = body, Size = UDim2.fromScale(1, 1), Text = module.ArrayName or module.Name, TextSize = cfg.TextSize,
+			TextTransparency = 1, TextStrokeColor3 = rgb(0, 0, 0), TextStrokeTransparency = 1,
+		})
+		local pad = Pad(label, 6, 0, 6, 0)
+		local bar = Frame({ Parent = body, BackgroundTransparency = 1 })
+		local e = { Row = row, Body = body, Label = label, Pad = pad, Bar = bar, Scale = scale, Grow = grow, Alive = true, Settled = false }
+		label:GetPropertyChangedSignal("TextBounds"):Connect(function()
+			if e.Alive then style(e); list._dirty = true end
+		end)
+		grow.Changed:Connect(function() if e.Alive then style(e) end end)
+		list.Entries[module] = e
+		style(e)
+		list._dirty = true
+		recolor()
+		-- grow in: small -> full size
+		play(scale, GROW, { Scale = 1 })
+		play(body, SLIDE, { BackgroundTransparency = cfg.Transparency })
+		play(bar, SLIDE, { BackgroundTransparency = 0 })
+		play(label, SLIDE, { TextTransparency = 0, TextStrokeTransparency = 0.8 })
+		play(grow, SLIDE, { Value = 1 }).Completed:Connect(function()
+			if e.Alive then e.Settled = true; style(e) end
+		end)
+	end
+
+	local function remove(e)
+		e.Alive, e.Settled = false, false
+		play(e.Scale, SHRINK, { Scale = 0.2 })
+		play(e.Body, SHRINK, { BackgroundTransparency = 1 })
+		play(e.Bar, SHRINK, { BackgroundTransparency = 1 })
+		play(e.Label, SHRINK, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		-- keep collapsing the row while the layout closes the gap
+		local conn
+		conn = e.Grow.Changed:Connect(function(v)
+			e.Row.Size = UDim2.new(0, e.W, 0, math.floor(e.H * v + 0.5))
+		end)
+		play(e.Grow, SLIDE, { Value = 0 }).Completed:Connect(function()
+			conn:Disconnect()
+			e.Row:Destroy()
+		end)
+	end
+
+	function list:Apply()
+		local right = isRight()
+		local bottom = cfg.Position == "BottomLeft" or cfg.Position == "BottomRight"
+		local ox, oy = cfg.Offset.X, cfg.Offset.Y
+		root.Visible = cfg.Enabled
+		root.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
+		root.Position = UDim2.new(right and 1 or 0, right and -ox or ox, bottom and 1 or 0, bottom and -oy or oy)
+		layout.HorizontalAlignment = right and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+		logoHolder.Visible = cfg.ShowLogo
+		for _, e in pairs(self.Entries) do style(e) end
+		self._dirty = true
+		recolor()
+	end
+
+	-- list:Set(key, value): Enabled, ShowLogo, Bar, Position, Sort, OffsetX, OffsetY, TextSize,
+	-- Opacity (0-100), ColorMode, Color, Color2, Speed, Saturation (0-1)
+	function list:Set(key, value)
+		if key == "OffsetX" then cfg.Offset = Vector2.new(value, cfg.Offset.Y)
+		elseif key == "OffsetY" then cfg.Offset = Vector2.new(cfg.Offset.X, value)
+		elseif key == "Opacity" then cfg.Transparency = 1 - value / 100
+		else cfg[key] = value end
+		self:Apply()
+	end
+	function list:SetVisible(v) self:Set("Enabled", v) end
+
+	function list:Update(module)
+		local entry = self.Entries[module]
+		if module.Enabled and not module.ArrayHidden then
+			if not entry then add(module) end
+		elseif entry then
+			self.Entries[module] = nil
+			self._dirty = true
+			remove(entry)
+		end
+	end
+
+	win:Bind(function() recolor() end) -- theme changes
+	win:_Connect(RunService.Heartbeat, function()
+		if root.Visible and (cfg.ColorMode == "Rainbow" or cfg.ColorMode == "Gradient") then recolor() end
+	end)
+
+	list:Apply()
+	return list
+end
+
+-- Keybind list: a small box showing every module that has a keybind and the key it is bound to.
+-- Enabled modules are highlighted. Rows grow in / shrink out, and so does the box.
+--   Window cfg: KeybindList = { Enabled, Position, Offset = Vector2, Title, OnlyEnabled, MinWidth, RowHeight }
+--   Runtime: Window.KeybindList:SetVisible(false), :Set("Position", "BottomLeft"), :Set("OnlyEnabled", true)
+--   Per module: KeybindList = false to keep a module out of the list.
+local function KeyName(k)
+	if typeof(k) ~= "EnumItem" then return "?" end
+	local n = k.Name
+	n = (n:gsub("^Left(%u)", "L%1"))
+	n = (n:gsub("^Right(%u)", "R%1"))
+	n = (n:gsub("Control", "Ctrl"))
+	return n
+end
+
+local function CreateKeybindList(win, userCfg)
+	local u = type(userCfg) == "table" and userCfg or {}
+	local cfg = Merge({
+		Enabled = true, Position = "TopRight", Offset = Vector2.new(14, 14), Title = "Keybinds",
+		OnlyEnabled = false, MinWidth = 128, RowHeight = 22,
+	}, u)
+	if userCfg == false then cfg.Enabled = false end
+
+	local list = { Config = cfg, Entries = {}, _known = {}, _token = 0 }
+	local T = Library.Theme
+
+	local root = Frame({ Parent = win.Gui, ZIndex = 2, BackgroundTransparency = 1, Size = UDim2.new(0, 0, 0, 0), AutomaticSize = AXY })
+	win.KeybindScale = Create("UIScale", { Parent = root })
+	list.Root = root
+
+	local box = Frame({ Parent = root, Size = UDim2.new(0, cfg.MinWidth, 0, 0), AutomaticSize = AY, Visible = false })
+	win:Themed(box, "BackgroundColor3", "Background")
+	Corner(box)
+	Shadow(box)
+	local pop = Create("UIScale", { Parent = box, Scale = 1 })
+	Create("UIListLayout", { Parent = box, SortOrder = BY_ORDER })
+
+	local header = Frame({ Parent = box, LayoutOrder = -1, Size = UDim2.new(1, 0, 0, 22) })
+	win:Themed(header, "BackgroundColor3", "Header")
+	Corner(header, nil, Library.Radius, Library.Radius, 0, 0)
+	local title = Label({ Parent = header, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), Text = string.upper(cfg.Title), TextSize = 10, FontFace = Library.Fonts.Bold })
+	win:Themed(title, "TextColor3", "TextDim")
+
+	local rows = Frame({ Parent = box, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = AY, BackgroundTransparency = 1 })
+	Create("UIListLayout", { Parent = rows, SortOrder = BY_ORDER })
+	Pad(rows, 0, 2, 0, 3)
+	list.Box = box
+
+	-- Drag the keybind list by its header (only while the main GUI is open). It snaps to the screen edges/center
+	-- (with a small margin) and to the arraylist, and shows guide lines while snapped.
+	local SNAP, MARGIN = 10, 14
+	local gX = Frame({ Parent = win.Gui, ZIndex = 50, Visible = false, Size = UDim2.new(0, 1, 1, 0), BackgroundTransparency = 0.35 })
+	local gY = Frame({ Parent = win.Gui, ZIndex = 50, Visible = false, Size = UDim2.new(1, 0, 0, 1), BackgroundTransparency = 0.35 })
+	win:Themed(gX, "BackgroundColor3", "Accent")
+	win:Themed(gY, "BackgroundColor3", "Accent")
+
+	local function snap(pos, size)
+		local gs = win.Gui.AbsoluteSize
+		local tx = { MARGIN, gs.X / 2, gs.X - MARGIN }
+		local ty = { MARGIN, gs.Y / 2, gs.Y - MARGIN }
+		local al = win.ArrayList and win.ArrayList.Root
+		if al and al.Visible and al.AbsoluteSize.X > 0 then
+			table.insert(tx, al.AbsolutePosition.X)
+			table.insert(tx, al.AbsolutePosition.X + al.AbsoluteSize.X)
+			table.insert(ty, al.AbsolutePosition.Y)
+			table.insert(ty, al.AbsolutePosition.Y + al.AbsoluteSize.Y)
+		end
+		local function best(start, len, targets)
+			local feats = { start, start + len / 2, start + len } -- near edge, center, far edge
+			local bestD, shift, hit = SNAP + 1, 0, nil
+			for _, f in ipairs(feats) do
+				for _, t in ipairs(targets) do
+					local d = math.abs(t - f)
+					if d < bestD then bestD, shift, hit = d, t - f, t end
+				end
+			end
+			return start + shift, hit
+		end
+		local x, gx = best(pos.X, size.X, tx)
+		local y, gy = best(pos.Y, size.Y, ty)
+		return Vector2.new(x, y), gx, gy
+	end
+
+	-- After a drag: store the position as the nearest corner + offset, so it matches the Position / Offset settings
+	function list:_Commit()
+		local gs = win.Gui.AbsoluteSize
+		local pos, size = root.AbsolutePosition, root.AbsoluteSize
+		local right = pos.X + size.X / 2 > gs.X / 2
+		local bottom = pos.Y + size.Y / 2 > gs.Y / 2
+		local ox = right and (gs.X - (pos.X + size.X)) or pos.X
+		local oy = bottom and (gs.Y - (pos.Y + size.Y)) or pos.Y
+		ox, oy = math.max(0, math.floor(ox + 0.5)), math.max(0, math.floor(oy + 0.5))
+		cfg.Position = (bottom and "Bottom" or "Top") .. (right and "Right" or "Left")
+		cfg.Offset = Vector2.new(ox, oy)
+		self:Apply()
+		local o = Library.Options -- keep the settings controls in sync (silently)
+		if o["KeybindList.Position"] then o["KeybindList.Position"]:Set(cfg.Position, true) end
+		if o["KeybindList.OffsetX"] then o["KeybindList.OffsetX"]:Set(ox, true) end
+		if o["KeybindList.OffsetY"] then o["KeybindList.OffsetY"]:Set(oy, true) end
+	end
+
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		if not win.Visible then return end
+		local startInput, startAbs, startPos, size = input.Position, root.AbsolutePosition, root.Position, root.AbsoluteSize
+		local move = UserInputService.InputChanged:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			local gs = win.Gui.AbsoluteSize
+			local want = startAbs + Vector2.new(i.Position.X - startInput.X, i.Position.Y - startInput.Y)
+			want = Vector2.new(math.clamp(want.X, 0, math.max(gs.X - size.X, 0)), math.clamp(want.Y, 0, math.max(gs.Y - size.Y, 0)))
+			local snapped, gx, gy = snap(want, size)
+			local d = snapped - startAbs
+			root.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+			gX.Visible = gx ~= nil
+			if gx then gX.Position = UDim2.fromOffset(gx, 0) end
+			gY.Visible = gy ~= nil
+			if gy then gY.Position = UDim2.fromOffset(0, gy) end
+		end)
+		local ended
+		ended = input.Changed:Connect(function()
+			if input.UserInputState ~= Enum.UserInputState.End then return end
+			move:Disconnect()
+			ended:Disconnect()
+			gX.Visible, gY.Visible = false, false
+			list:_Commit()
+		end)
+	end)
+
+	local function relayout()
+		local w = cfg.MinWidth
+		for _, e in pairs(list.Entries) do w = math.max(w, e.Need or 0) end
+		box.Size = UDim2.new(0, w, 0, 0)
+	end
+
+	local function count()
+		local n = 0
+		for _ in pairs(list.Entries) do n += 1 end
+		return n
+	end
+
+	local function refreshBox()
+		local show = cfg.Enabled and count() > 0
+		list._token += 1
+		local token = list._token
+		if show then
+			if not box.Visible then
+				box.Visible = true
+				pop.Scale = 0.6
+			end
+			play(pop, GROW, { Scale = 1 })
+		elseif box.Visible then
+			play(pop, SHRINK, { Scale = 0.6 }).Completed:Connect(function()
+				if token == list._token then box.Visible = false end
+			end)
+		end
+	end
+
+	local function paint(e, instant)
+		local on = e.Module.Enabled
+		Apply(e.Name, { TextColor3 = on and T.Accent or T.Text }, instant)
+		Apply(e.Pill, { BackgroundColor3 = on and T.Accent:Lerp(rgb(0, 0, 0), 0.3) or T.ToggleOff }, instant)
+		Apply(e.Key, { TextColor3 = on and T.OnAccent or T.TextActive }, instant)
+	end
+
+	local function alpha(name)
+		local l = string.lower(name)
+		return (string.byte(l, 1) or 0) * 65536 + (string.byte(l, 2) or 0) * 256 + (string.byte(l, 3) or 0)
+	end
+
+	local function add(module)
+		local h = cfg.RowHeight
+		local row = Frame({ Parent = rows, LayoutOrder = alpha(module.Name), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) })
+		local grow = Create("NumberValue", { Parent = row, Value = 0 })
+		local body = Frame({ Parent = row, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, h), BackgroundTransparency = 1 })
+		local scale = Create("UIScale", { Parent = body, Scale = 0.2 })
+		local name = Label({ Parent = body, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), Text = module.Name, TextSize = 12, TextTransparency = 1 })
+		local pill = Frame({ Parent = body, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.new(0, 0, 0, 16), AutomaticSize = AX, BackgroundTransparency = 1 })
+		Corner(pill, 4)
+		Pad(pill, 6, 0, 6, 0)
+		local key = Label({ Parent = pill, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = AX, Text = KeyName(module.Bind), TextSize = 10, TextXAlignment = CENTER, TextTransparency = 1 })
+		local e = { Module = module, Row = row, Body = body, Name = name, Pill = pill, Key = key, Scale = scale, Grow = grow, Alive = true, H = h }
+		local function calc()
+			e.Need = math.ceil(UnitWidth(name) * 1.06) + math.ceil(UnitWidth(key) * 1.06) + 49
+			relayout()
+		end
+		name:GetPropertyChangedSignal("TextBounds"):Connect(calc)
+		key:GetPropertyChangedSignal("TextBounds"):Connect(calc)
+		grow.Changed:Connect(function(v) if e.Alive then row.Size = UDim2.new(1, 0, 0, math.floor(h * v + 0.5)) end end)
+		list.Entries[module] = e
+		paint(e, true)
+		calc()
+		play(scale, GROW, { Scale = 1 })
+		play(grow, SLIDE, { Value = 1 })
+		play(name, SLIDE, { TextTransparency = 0 })
+		play(pill, SLIDE, { BackgroundTransparency = 0 })
+		play(key, SLIDE, { TextTransparency = 0 })
+	end
+
+	local function remove(e)
+		e.Alive = false
+		play(e.Scale, SHRINK, { Scale = 0.2 })
+		play(e.Name, SHRINK, { TextTransparency = 1 })
+		play(e.Pill, SHRINK, { BackgroundTransparency = 1 })
+		play(e.Key, SHRINK, { TextTransparency = 1 })
+		local conn
+		conn = e.Grow.Changed:Connect(function(v) e.Row.Size = UDim2.new(1, 0, 0, math.floor(e.H * v + 0.5)) end)
+		play(e.Grow, SLIDE, { Value = 0 }).Completed:Connect(function()
+			conn:Disconnect()
+			e.Row:Destroy()
+			relayout()
+		end)
+	end
+
+	function list:Update(module)
+		self._known[module] = true
+		local e = self.Entries[module]
+		local want = module.Bind ~= nil and not module.KeybindHidden and (not cfg.OnlyEnabled or module.Enabled)
+		if want then
+			if not e then
+				add(module)
+			else
+				e.Key.Text = KeyName(module.Bind)
+				paint(e, false)
+			end
+		elseif e then
+			self.Entries[module] = nil
+			remove(e)
+		end
+		relayout()
+		refreshBox()
+	end
+
+	function list:Apply()
+		local right = cfg.Position == "TopRight" or cfg.Position == "BottomRight"
+		local bottom = cfg.Position == "BottomLeft" or cfg.Position == "BottomRight"
+		local ox, oy = cfg.Offset.X, cfg.Offset.Y
+		root.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
+		root.Position = UDim2.new(right and 1 or 0, right and -ox or ox, bottom and 1 or 0, bottom and -oy or oy)
+		refreshBox()
+	end
+
+	-- list:Set(key, value): Enabled, OnlyEnabled, Position, OffsetX, OffsetY
+	function list:Set(key, value)
+		if key == "OffsetX" then cfg.Offset = Vector2.new(value, cfg.Offset.Y)
+		elseif key == "OffsetY" then cfg.Offset = Vector2.new(cfg.Offset.X, value)
+		else cfg[key] = value end
+		if key == "OnlyEnabled" then
+			for m in pairs(self._known) do self:Update(m) end
+		end
+		self:Apply()
+	end
+	function list:SetVisible(v) self:Set("Enabled", v) end
+
+	win:Bind(function(instant)
+		for _, e in pairs(list.Entries) do paint(e, instant) end
+	end)
+
+	list:Apply()
+	return list
+end
+
+-- Adds a sidebar row + panel with live controls for the arraylist and the interface (scale / blur).
+-- Settings are saved in profiles like every other option (flags ArrayList.* and UI.*).
 function Window:CreateSettings(cfg)
-    cfg = cfg or {}
+	cfg = cfg or {}
+	local al = self.ArrayList
+	local ac = al.Config
+	local kl = self.KeybindList
+	local kc = kl.Config
+	local name = cfg.Name or "Settings"
 
-    local al = self.ArrayList
-    local ac = al.Config
-    local name = cfg.Name or "Settings"
+	local panel = Panel.new(self, { Name = name, Icon = ResolveIcon(cfg.Icon), Width = cfg.Width })
+	table.insert(self.Panels, panel)
+	local content = Frame({ Parent = panel.Body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = AY })
+	self:Themed(content, "BackgroundColor3", "Elevated")
+	Create("UIListLayout", { Parent = content, SortOrder = BY_ORDER })
+	Pad(content, 0, 2, 0, 4)
 
-    local panel = Panel.new(self, {
-        Name = name,
-        Icon = ResolveIcon(cfg.Icon),
-        Width = cfg.Width,
-    })
+	local row = self:_AddSidebarRow({
+		Name = name, Icon = ResolveIcon(cfg.Icon),
+		OnClick = function() self:SetPanelOpen(panel, not panel.Open) end,
+	})
+	panel.OnToggle = function(open) row.SetActive(open) end
 
-    table.insert(self.Panels, panel)
+	local ui = setmetatable({ _ctx = { Window = self }, _content = content, _order = 0 }, Container)
 
-    local content = Frame({
-        Parent = panel.Body,
-        LayoutOrder = 1,
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = AY,
-    })
+	local colorA, colorB, speed, sat
+	local function updateVis(mode)
+		if colorA then colorA:SetVisible(mode == "Custom" or mode == "Gradient") end
+		if colorB then colorB:SetVisible(mode == "Gradient") end
+		if speed then speed:SetVisible(mode == "Rainbow" or mode == "Gradient") end
+		if sat then sat:SetVisible(mode == "Rainbow") end
+	end
 
-    self:Themed(content, "BackgroundColor3", "Elevated")
+	ui:CreateDivider({ Name = "Arraylist" })
+	ui:CreateToggle({ Name = "Enabled", Flag = "ArrayList.Enabled", Default = ac.Enabled, Callback = function(v) al:Set("Enabled", v) end })
+	ui:CreateToggle({ Name = "Show logo", Flag = "ArrayList.Logo", Default = ac.ShowLogo, Callback = function(v) al:Set("ShowLogo", v) end })
+	ui:CreateToggle({ Name = "Side bar", Flag = "ArrayList.Bar", Default = ac.Bar, Callback = function(v) al:Set("Bar", v) end })
+	ui:CreateDropdown({ Name = "Position", Flag = "ArrayList.Position", Options = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, Default = ac.Position, Callback = function(v) al:Set("Position", v) end })
+	ui:CreateDropdown({ Name = "Sort", Flag = "ArrayList.Sort", Options = { "Length", "Reverse", "Alphabetical" }, Default = ac.Sort, Callback = function(v) al:Set("Sort", v) end })
+	ui:CreateSlider({ Name = "Offset X", Flag = "ArrayList.OffsetX", Min = 0, Max = 600, Default = ac.Offset.X, Callback = function(v) al:Set("OffsetX", v) end })
+	ui:CreateSlider({ Name = "Offset Y", Flag = "ArrayList.OffsetY", Min = 0, Max = 600, Default = ac.Offset.Y, Callback = function(v) al:Set("OffsetY", v) end })
+	ui:CreateSlider({ Name = "Text size", Flag = "ArrayList.TextSize", Min = 10, Max = 28, Default = ac.TextSize, Callback = function(v) al:Set("TextSize", v) end })
+	ui:CreateSlider({ Name = "Background", Flag = "ArrayList.Background", Min = 0, Max = 100, Default = math.floor((1 - ac.Transparency) * 100 + 0.5), Suffix = "%", Callback = function(v) al:Set("Opacity", v) end })
+	ui:CreateDropdown({
+		Name = "Color mode", Flag = "ArrayList.ColorMode", Options = { "Accent", "Rainbow", "Gradient", "Custom" }, Default = ac.ColorMode,
+		Callback = function(v) al:Set("ColorMode", v); updateVis(v) end,
+	})
+	colorA = ui:CreateColorPicker({ Name = "Color", Flag = "ArrayList.Color", Default = ac.Color, Callback = function(c) al:Set("Color", c) end })
+	colorB = ui:CreateColorPicker({ Name = "Color 2", Flag = "ArrayList.Color2", Default = ac.Color2, Callback = function(c) al:Set("Color2", c) end })
+	speed = ui:CreateSlider({ Name = "Speed", Flag = "ArrayList.Speed", Min = 0.1, Max = 2, Default = ac.Speed, Decimals = 1, Callback = function(v) al:Set("Speed", v) end })
+	sat = ui:CreateSlider({ Name = "Saturation", Flag = "ArrayList.Saturation", Min = 20, Max = 100, Default = math.floor(ac.Saturation * 100 + 0.5), Suffix = "%", Callback = function(v) al:Set("Saturation", v / 100) end })
+	updateVis(ac.ColorMode)
 
-    Create("UIListLayout", {
-        Parent = content,
-        SortOrder = BY_ORDER,
-    })
+	ui:CreateDivider({ Name = "Keybind list" })
+	ui:CreateToggle({ Name = "Show", Flag = "KeybindList.Enabled", Default = kc.Enabled, Callback = function(v) kl:Set("Enabled", v) end })
+	ui:CreateToggle({ Name = "Only enabled", Flag = "KeybindList.OnlyEnabled", Default = kc.OnlyEnabled, Callback = function(v) kl:Set("OnlyEnabled", v) end })
+	ui:CreateDropdown({ Name = "Position", Flag = "KeybindList.Position", Options = { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, Default = kc.Position, Callback = function(v) kl:Set("Position", v) end })
+	ui:CreateSlider({ Name = "Offset X", Flag = "KeybindList.OffsetX", Min = 0, Max = 2000, Default = kc.Offset.X, Callback = function(v) kl:Set("OffsetX", v) end })
+	ui:CreateSlider({ Name = "Offset Y", Flag = "KeybindList.OffsetY", Min = 0, Max = 2000, Default = kc.Offset.Y, Callback = function(v) kl:Set("OffsetY", v) end })
 
-    Pad(content, 0, 2, 0, 4)
-
-    local row = self:_AddSidebarRow({
-        Name = name,
-        Icon = ResolveIcon(cfg.Icon),
-
-        OnClick = function()
-            self:SetPanelOpen(panel, not panel.Open)
-        end,
-    })
-
-    panel.OnToggle = function(open)
-        row.SetActive(open)
-    end
-
-    local ui = setmetatable({
-        _ctx = {
-            Window = self,
-        },
-        _content = content,
-        _order = 0,
-    }, Container)
-
-    local colorA, colorB, speed, sat
-
-    local function updateVis(mode)
-        if colorA then
-            colorA:SetVisible(mode == "Custom" or mode == "Gradient")
-        end
-
-        if colorB then
-            colorB:SetVisible(mode == "Gradient")
-        end
-
-        if speed then
-            speed:SetVisible(mode == "Rainbow" or mode == "Gradient")
-        end
-
-        if sat then
-            sat:SetVisible(mode == "Rainbow")
-        end
-    end
-
-    ui:CreateDivider({
-        Name = "Arraylist",
-    })
-
-    ui:CreateToggle({
-        Name = "Enabled",
-        Flag = "ArrayList.Enabled",
-        Default = ac.Enabled,
-
-        Callback = function(v)
-            al:Set("Enabled", v)
-        end,
-    })
-
-    ui:CreateToggle({
-        Name = "Show logo",
-        Flag = "ArrayList.Logo",
-        Default = ac.ShowLogo,
-
-        Callback = function(v)
-            al:Set("ShowLogo", v)
-        end,
-    })
-
-    ui:CreateToggle({
-        Name = "Side bar",
-        Flag = "ArrayList.Bar",
-        Default = ac.Bar,
-
-        Callback = function(v)
-            al:Set("Bar", v)
-        end,
-    })
-
-    ui:CreateDropdown({
-        Name = "Position",
-        Flag = "ArrayList.Position",
-        Options = {
-            "TopLeft",
-            "TopRight",
-            "BottomLeft",
-            "BottomRight",
-        },
-        Default = ac.Position,
-
-        Callback = function(v)
-            al:Set("Position", v)
-        end,
-    })
-
-    ui:CreateDropdown({
-        Name = "Sort",
-        Flag = "ArrayList.Sort",
-        Options = {
-            "Length",
-            "Reverse",
-            "Alphabetical",
-        },
-        Default = ac.Sort,
-
-        Callback = function(v)
-            al:Set("Sort", v)
-        end,
-    })
-
-    ui:CreateSlider({
-        Name = "Offset X",
-        Flag = "ArrayList.OffsetX",
-        Min = 0,
-        Max = 600,
-        Default = ac.Offset.X,
-
-        Callback = function(v)
-            al:Set("OffsetX", v)
-        end,
-    })
-
-    ui:CreateSlider({
-        Name = "Offset Y",
-        Flag = "ArrayList.OffsetY",
-        Min = 0,
-        Max = 600,
-        Default = ac.Offset.Y,
-
-        Callback = function(v)
-            al:Set("OffsetY", v)
-        end,
-    })
-
-    ui:CreateSlider({
-        Name = "Text size",
-        Flag = "ArrayList.TextSize",
-        Min = 10,
-        Max = 28,
-        Default = ac.TextSize,
-
-        Callback = function(v)
-            al:Set("TextSize", v)
-        end,
-    })
-
-    ui:CreateSlider({
-        Name = "Background",
-        Flag = "ArrayList.Background",
-        Min = 0,
-        Max = 100,
-        Default = math.floor((1 - ac.Transparency) * 100 + 0.5),
-        Suffix = "%",
-
-        Callback = function(v)
-            al:Set("Opacity", v)
-        end,
-    })
-
-    ui:CreateDropdown({
-        Name = "Color mode",
-        Flag = "ArrayList.ColorMode",
-        Options = {
-            "Accent",
-            "Rainbow",
-            "Gradient",
-            "Custom",
-        },
-        Default = ac.ColorMode,
-
-        Callback = function(v)
-            al:Set("ColorMode", v)
-            updateVis(v)
-        end,
-    })
-
-    colorA = ui:CreateColorPicker({
-        Name = "Color",
-        Flag = "ArrayList.Color",
-        Default = ac.Color,
-
-        Callback = function(c)
-            al:Set("Color", c)
-        end,
-    })
-
-    colorB = ui:CreateColorPicker({
-        Name = "Color 2",
-        Flag = "ArrayList.Color2",
-        Default = ac.Color2,
-
-        Callback = function(c)
-            al:Set("Color2", c)
-        end,
-    })
-
-    speed = ui:CreateSlider({
-        Name = "Speed",
-        Flag = "ArrayList.Speed",
-        Min = 0.1,
-        Max = 2,
-        Default = ac.Speed,
-        Decimals = 1,
-
-        Callback = function(v)
-            al:Set("Speed", v)
-        end,
-    })
-
-    sat = ui:CreateSlider({
-        Name = "Saturation",
-        Flag = "ArrayList.Saturation",
-        Min = 20,
-        Max = 100,
-        Default = math.floor(ac.Saturation * 100 + 0.5),
-        Suffix = "%",
-
-        Callback = function(v)
-            al:Set("Saturation", v / 100)
-        end,
-    })
-
-    updateVis(ac.ColorMode)
-
-    ui:CreateDivider({
-        Name = "Interface",
-    })
-
-    ui:CreateToggle({
-        Name = "Auto scale",
-        Flag = "UI.AutoScale",
-        Default = self.Config.AutoScale ~= false,
-
-        Callback = function(v)
-            self.Config.AutoScale = v
-            self:_UpdateScale()
-        end,
-    })
-
-    ui:CreateSlider({
-        Name = "UI scale",
-        Flag = "UI.Scale",
-        Min = 0.5,
-        Max = 1.5,
-        Step = 0.05,
-        Decimals = 2,
-        Default = self.BaseScale or 1,
-
-        Callback = function(v)
-            self:SetScale(v)
-        end,
-    })
-
-    ui:CreateToggle({
-        Name = "Blur",
-        Flag = "UI.Blur",
-        Default = self.Blur.Enabled,
-
-        Callback = function(v)
-            self.Blur.Enabled = v
-            self:UpdateBlur()
-        end,
-    })
-
-    return {
-        Panel = panel,
-        Container = ui,
-        ArrayList = al,
-    }
+	ui:CreateDivider({ Name = "Interface" })
+	ui:CreateToggle({ Name = "Auto scale", Flag = "UI.AutoScale", Default = self.Config.AutoScale ~= false, Callback = function(v) self.Config.AutoScale = v; self:_UpdateScale() end })
+	ui:CreateSlider({ Name = "UI scale", Flag = "UI.Scale", Min = 0.5, Max = 1.5, Step = 0.05, Decimals = 2, Default = self.BaseScale or 1, Callback = function(v) self:SetScale(v) end })
+	ui:CreateToggle({ Name = "Blur", Flag = "UI.Blur", Default = self.Blur.Enabled, Callback = function(v) self.Blur.Enabled = v; self:UpdateBlur() end })
+	
+	return { Panel = panel, Container = ui, ArrayList = al }
 end
 
 function Library:CreateWindow(cfg)
@@ -2131,13 +2197,13 @@ function Library:CreateWindow(cfg)
 	local gui = Create("ScreenGui", { Name = cfg.Name .. "Lib", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = cfg.DisplayOrder })
 	if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
 	gui.Parent = cfg.Parent or GetGuiParent()
-    gui.OnTopOfCoreBlur = true
-	gui.DisplayOrder = 999999999
+	pcall(function() gui.OnTopOfCoreBlur = true end) -- keep the UI sharp when the core blur is on
 	win.Gui = gui
 
 	win.Root = Frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
 	win.RootScale = Create("UIScale", { Parent = win.Root })
 
+	-- Sidebar ---------------------------------------------------------------
 	local sb = Frame({ Parent = win.Root, Position = cfg.Position, Size = UDim2.fromOffset(cfg.SidebarWidth, 0), AutomaticSize = AY })
 	win:Themed(sb, "BackgroundColor3", "Background")
 	Corner(sb)
@@ -2171,6 +2237,7 @@ function Library:CreateWindow(cfg)
 
 	MakeDraggable(header, sb, win, function() sb.ZIndex = win:NextZ() end)
 
+	-- Blur / fallback overlay, arraylist, scale
 	win.Blur = { Enabled = cfg.Blur ~= false }
 	win.Root.ZIndex = 3
 	win.Dim = Frame({
@@ -2178,11 +2245,11 @@ function Library:CreateWindow(cfg)
 		BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 1, Visible = false,
 	})
 	win.ArrayList = CreateArrayList(win, cfg.ArrayList)
+	win.KeybindList = CreateKeybindList(win, cfg.KeybindList)
 	win:SetLogo(cfg.Logo)
 	win:SetScale(cfg.Scale)
 	win:_Connect(gui:GetPropertyChangedSignal("AbsoluteSize"), function() win:_UpdateScale() end)
 	win:UpdateBlur()
-
 	win:_Connect(UserInputService.InputBegan, function(input, processed)
 		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 		if win._listen then
